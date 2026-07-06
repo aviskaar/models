@@ -83,6 +83,12 @@ PYTHONPATH=pkg pytest pkg/llms_from_scratch/tests/test_kimi_k27_mini.py -v
 | Aviskaar-M | 4.80B | 1.09B | Rented 80GB-class GPU |
 | Aviskaar-L | 6.41B | 1.53B | Rented 80GB-class GPU |
 
+## Autonomous training experiments
+
+To let an agent iterate on hyperparameters/architecture autonomously (fixed time-budget training
+runs, git-branch-per-experiment, keep/discard on `val_loss`), see `AUTORESEARCH.md` and the
+`autoresearch` skill under `.claude/skills/`. Works for any preset (`av_xxs` through `av_l`).
+
 ## Note on data and checkpoints
 
 Training corpora (`ch08_kimi_k27_mini/data/*.txt`) and model checkpoints

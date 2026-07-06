@@ -7,6 +7,17 @@ ch08_kimi_k27_mini/data/*.txt
 # (weights + optimizer state), far past GitHub's 100MB per-file limit.
 ch08_kimi_k27_mini/checkpoints/*.pt
 
+# autoresearch experiment artifacts — untracked by design, see AUTORESEARCH.md.
+ch08_kimi_k27_mini/results-*.tsv
+ch08_kimi_k27_mini/rigor_ledger*.jsonl
+ch08_kimi_k27_mini/run.log
+
+# Demo smoke-test text, auto-downloaded by 01_train_kimi_mini.py when --data-path is omitted.
+ch08_kimi_k27_mini/the-verdict.txt
+
+# Claude Code local settings (machine-specific, not shared).
+.claude/settings.local.json
+
 # Python
 __pycache__/
 *.pyc
