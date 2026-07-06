@@ -1,0 +1,7 @@
+torch>=2.2.2
+tiktoken>=0.5.1
+requests
+numpy
+pytest>=8.3.5
+datasets
+huggingface_hub

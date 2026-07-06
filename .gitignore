@@ -1,0 +1,18 @@
+# Training data corpora — regenerate with ch08_kimi_k27_mini/data/fetch_corpus.py.
+# Too large for git (hundreds of MB) and fully reproducible from the script + a
+# --target-mb flag, so they aren't checked in.
+ch08_kimi_k27_mini/data/*.txt
+
+# Model checkpoints — regenerate by training. A single checkpoint is several GB
+# (weights + optimizer state), far past GitHub's 100MB per-file limit.
+ch08_kimi_k27_mini/checkpoints/*.pt
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+
+# OS
+.DS_Store
