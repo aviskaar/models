@@ -118,6 +118,7 @@ def _default_device():
 
 
 def train(args):
+    t_process_start = time.time()
     torch.manual_seed(args.seed)
     device = torch.device(args.device if args.device else _default_device())
 
@@ -164,12 +165,21 @@ def train(args):
         tokens_seen = ckpt.get("tokens_seen", 0)
         print(f"Resumed from {args.resume_from} at step {global_step} ({tokens_seen} tokens seen)")
 
+    if device.type == "cuda":
+        torch.cuda.reset_peak_memory_stats()
+
     t0 = time.time()
     model.train()
+    peak_mem_mb = 0.0  # running max for MPS, which has no built-in peak-memory counter like CUDA's
 
-    for epoch in range(args.num_epochs):
+    epoch = 0
+    while args.time_budget or epoch < args.num_epochs:
         for input_batch, target_batch in train_loader:
-            lr = cosine_lr_with_warmup(global_step, total_steps, warmup_steps, args.max_lr)
+            if args.time_budget:
+                elapsed = time.time() - t0
+                lr = cosine_lr_with_warmup(elapsed, args.time_budget, args.warmup_ratio * args.time_budget, args.max_lr)
+            else:
+                lr = cosine_lr_with_warmup(global_step, total_steps, warmup_steps, args.max_lr)
             for group in optimizer.param_groups:
                 group["lr"] = lr
 
@@ -179,13 +189,21 @@ def train(args):
             torch.nn.utils.clip_grad_norm_(model.parameters(), args.max_norm)
             optimizer.step()
 
+            if device.type == "mps" and hasattr(torch.mps, "current_allocated_memory"):
+                peak_mem_mb = max(peak_mem_mb, torch.mps.current_allocated_memory() / 1024 / 1024)
+
             tokens_seen += input_batch.numel()
             global_step += 1
 
             if global_step % args.log_every == 0:
                 elapsed = time.time() - t0
+                if args.time_budget:
+                    pct = 100 * min(elapsed / args.time_budget, 1.0)
+                    step_label = f"step {global_step:06d} ({pct:.1f}%)"
+                else:
+                    step_label = f"step {global_step:06d}/{total_steps}"
                 print(
-                    f"step {global_step:06d}/{total_steps} | lr {lr:.2e} | "
+                    f"{step_label} | lr {lr:.2e} | "
                     f"ce_loss {ce_loss:.4f} | aux_loss {aux_loss:.6f} | "
                     f"tokens_seen {tokens_seen} | {elapsed:.1f}s"
                 )
@@ -200,12 +218,38 @@ def train(args):
 
             if args.max_steps and global_step >= args.max_steps:
                 break
+            if args.time_budget and (time.time() - t0) >= args.time_budget:
+                break
+        epoch += 1
         if args.max_steps and global_step >= args.max_steps:
+            break
+        if args.time_budget and (time.time() - t0) >= args.time_budget:
             break
 
     if args.save_path:
         _save_checkpoint(args.save_path, model, optimizer, cfg, global_step, tokens_seen)
         print(f"Saved final checkpoint to {args.save_path}")
+
+    # Grep-able summary block, consumed by the autoresearch experiment loop (see AUTORESEARCH.md).
+    final_val_loss = evaluate(model, val_loader, device)
+    training_seconds = time.time() - t0
+    total_seconds = time.time() - t_process_start
+    if device.type == "cuda":
+        peak_vram_mb = torch.cuda.max_memory_allocated() / 1024 / 1024
+    elif device.type == "mps" and hasattr(torch.mps, "current_allocated_memory"):
+        peak_vram_mb = max(peak_mem_mb, torch.mps.current_allocated_memory() / 1024 / 1024)
+    else:
+        peak_vram_mb = None
+
+    print("---")
+    print(f"val_loss:         {final_val_loss:.6f}")
+    print(f"training_seconds: {training_seconds:.1f}")
+    print(f"total_seconds:    {total_seconds:.1f}")
+    print(f"peak_vram_mb:     {peak_vram_mb:.1f}" if peak_vram_mb is not None else "peak_vram_mb:     n/a")
+    print(f"total_tokens_M:   {tokens_seen / 1e6:.3f}")
+    print(f"num_steps:        {global_step}")
+    print(f"num_params_M:     {n_params / 1e6:.2f}")
+    print(f"variant:          {args.variant}")
 
     return model
 
@@ -231,6 +275,7 @@ def parse_args():
     p.add_argument("--batch-size", type=int, default=8)
     p.add_argument("--num-epochs", type=int, default=1)
     p.add_argument("--max-steps", type=int, default=None, help="Stop after N optimizer steps (overrides num-epochs if set)")
+    p.add_argument("--time-budget", type=float, default=None, help="Stop after N wall-clock seconds of training, cycling the dataset as needed (overrides --max-steps/--num-epochs). Used by the autoresearch workflow, see AUTORESEARCH.md")
     p.add_argument("--max-lr", type=float, default=3e-4)
     p.add_argument("--warmup-ratio", type=float, default=0.02)
     p.add_argument("--weight-decay", type=float, default=0.1)

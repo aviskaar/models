@@ -89,7 +89,13 @@ save model weights + optimizer state + step/token counters together; `_save_chec
 parent directories automatically. The tokenizer is currently GPT-2's (via `tiktoken`) used as a
 placeholder — it overrides each preset's own `vocab_size` (32,000) with the tokenizer's real vocab size
 at startup, so a loaded checkpoint's actual embedding size may not match the value in
-`KIMI_K27_MINI_CONFIGS`.
+`KIMI_K27_MINI_CONFIGS`. Also supports `--time-budget <seconds>`, which overrides
+`--max-steps`/`--num-epochs` and cycles the dataset until the wall-clock budget is hit, printing a
+grep-able `val_loss`/`peak_vram_mb`/etc. summary block at the end — this is what
+`AUTORESEARCH.md`'s autonomous experiment loop (also runnable as the `autoresearch` skill under
+`.claude/skills/`) drives to compare experiments on equal footing regardless of what changed.
+`ch08_kimi_k27_mini/rigor.py` adds noise-aware (bootstrap significance) keep/discard on top of that,
+since single MPS/CPU runs aren't bit-for-bit reproducible even with the seed pinned.
 
 ### Data (`ch08_kimi_k27_mini/data/fetch_corpus.py`)
 
