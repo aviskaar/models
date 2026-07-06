@@ -44,8 +44,8 @@ mkdir -p checkpoints
 PYTHONPATH=../pkg python 01_train_kimi_mini.py \
   --variant av_xs \
   --data-path data/aviskaar_corpus.txt \
-  --context-length 1024 \
-  --batch-size 8 \
+  --context-length 2048 \
+  --batch-size 4 \
   --max-steps 3000 \
   --log-every 20 \
   --eval-every 100 \
@@ -54,15 +54,39 @@ PYTHONPATH=../pkg python 01_train_kimi_mini.py \
   --save-path checkpoints/aviskaar_xs.pt
 ```
 
+(`--context-length 2048 --batch-size 4` — see "Going past context 1024" below for why this
+combination, and `--context-length 1024 --batch-size 8` if you'd rather match the exact shape
+already verified on Aviskaar-XXS.)
+
 Notes on the choices above, based on what actually worked for Aviskaar-XXS on a 48GB machine:
-- `--context-length 1024` keeps attention compute manageable (the current implementation is
-  O(seq_len²) in memory — see the cost doc's §7 on long context before pushing this much higher).
 - `--batch-size 8` is a safe starting point. With 64GB dedicated (vs. 48GB shared with everything
-  else last time), you likely have room to try `16` if you want faster wall-clock progress per step
-  — watch Activity Monitor's memory pressure the first few steps and back off if it climbs toward
-  the ceiling.
+  else last time), you likely have room to try `16` at this same context length if you want faster
+  wall-clock progress per step.
 - `--save-every 100` checkpoints regularly — important since Aviskaar-XS runs will take longer than
   XXS did per step (more active params → more compute per token).
+
+### Going past context 1024
+
+The current attention implementation is **O(seq_len²) in memory** (no FlashAttention-style fused
+kernel yet — see `KIMI-K2.7-MINI-COST-ESTIMATE.md` §7), so context length and batch size trade off
+against each other, not independently. Worked out for Aviskaar-XS (18 layers, 12 heads) against a
+64GB budget (weights + gradients + AdamW optimizer state alone is ~21.4GB fp32, before activations):
+
+| Context | Batch | Attention memory | Total (attn + weights/opt) | Verdict |
+|---|---|---|---|---|
+| 1024 | 8 | 7.2 GB | 28.7 GB | Safe (this guide's default) |
+| 1024 | 16 | 14.5 GB | 35.9 GB | Safe |
+| **2048** | **4** | **14.5 GB** | **35.9 GB** | **Safe — recommended if you want more context** |
+| 2048 | 6 | 21.7 GB | 43.2 GB | Safe, less headroom |
+| 2048 | 8 | 29.0 GB | 50.4 GB | Tight — leaves only ~14GB for macOS/activations |
+| 3072 | 4 | 32.6 GB | 54.1 GB | Tight, not recommended |
+| 3072+ | any reasonable batch | — | — | Not recommended without the attention-kernel fix |
+
+**Recommended if you want more context than 1024**: `--context-length 2048 --batch-size 4` — same
+total memory footprint as `--context-length 1024 --batch-size 16`, just trading batch size for
+sequence length. Doubling context again (4096, av_xs's own config default) pushes total memory past
+64GB even at batch=2, so that's not currently workable on this hardware without the O(seq_len²)
+attention fix landing first.
 
 ## 4. Watch for these signals
 
@@ -81,8 +105,8 @@ Notes on the choices above, based on what actually worked for Aviskaar-XXS on a 
 PYTHONPATH=../pkg python 01_train_kimi_mini.py \
   --variant av_xs \
   --data-path data/aviskaar_corpus.txt \
-  --context-length 1024 \
-  --batch-size 8 \
+  --context-length 2048 \
+  --batch-size 4 \
   --max-steps 6000 \
   --resume-from checkpoints/aviskaar_xs.pt \
   --log-every 20 \
@@ -91,6 +115,10 @@ PYTHONPATH=../pkg python 01_train_kimi_mini.py \
   --save-every 100 \
   --save-path checkpoints/aviskaar_xs.pt
 ```
+
+(`--context-length`/`--batch-size` can actually be changed freely between resumes if you want — RoPE
+buffers are recomputed fresh from current config at startup, not loaded from the checkpoint — but
+keeping them consistent is simplest unless you have a specific reason to change them.)
 
 Reloads model weights, optimizer state, and the exact step/token counters — the cosine LR schedule
 continues from where it left off rather than restarting. Raise `--max-steps` each time you resume to
