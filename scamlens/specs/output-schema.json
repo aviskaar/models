@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scamlens/specs/output-schema.json",
+  "title": "ScamLens structured result",
+  "description": "Model output contract, schema_version 0.1 (specs/architecture.md section 8). Keeps model probability, calibration quality, classification, evidence, abstention and escalation as separate fields. Evidence offsets are character offsets into the normalized input text.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "decision", "calibration", "signals", "evidence", "uncertainty", "escalation"],
+  "properties": {
+    "schema_version": { "const": "0.1" },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classification", "category", "risk_probability"],
+      "properties": {
+        "classification": { "enum": ["suspicious", "legitimate", "insufficient_evidence"] },
+        "category": {
+          "enum": [
+            "upi_payment_fraud",
+            "otp_credential_theft",
+            "banking_impersonation",
+            "government_impersonation",
+            "employment_scam",
+            "investment_fraud",
+            "delivery_parcel_scam",
+            "tech_support_scam",
+            "social_engineering",
+            "phishing_malicious_link",
+            "legitimate",
+            "unknown"
+          ]
+        },
+        "risk_probability": {
+          "description": "Model probability that the input is fraudulent. Trust it only as far as the calibration block says.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "calibration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["calibrated", "method"],
+      "properties": {
+        "calibrated": { "type": "boolean" },
+        "method": { "enum": ["none", "temperature", "platt", "isotonic"] },
+        "calibration_set": { "type": ["string", "null"] },
+        "ece": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    },
+    "signals": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+      "uniqueItems": true
+    },
+    "evidence": {
+      "description": "Spans of the input that support a signal. Each span's text must equal input[start:end].",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["signal", "start", "end", "text"],
+        "properties": {
+          "signal": { "type": "string" },
+          "start": { "type": "integer", "minimum": 0 },
+          "end": { "type": "integer", "minimum": 1 },
+          "text": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "intent": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "primary": { "type": ["string", "null"] }
+      }
+    },
+    "uncertainty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["abstain"],
+      "properties": {
+        "abstain": { "type": "boolean" },
+        "reason": { "type": ["string", "null"] }
+      }
+    },
+    "escalation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required"],
+      "properties": {
+        "required": { "type": "boolean" }
+      }
+    }
+  }
+}

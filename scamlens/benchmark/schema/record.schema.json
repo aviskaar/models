@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scamlens/benchmark/schema/record.schema.json",
+  "title": "BharatScamBench record",
+  "description": "One example, schema_version 0.1 (specs/architecture.md section 7.2). Stored one record per line in JSONL. Evidence offsets are character offsets into `content`.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "content",
+    "sender",
+    "modality",
+    "language",
+    "label",
+    "category",
+    "attacker_intent",
+    "manipulation_signals",
+    "evidence_spans",
+    "provenance",
+    "annotation_confidence",
+    "collection_date",
+    "license",
+    "consent_status",
+    "privacy_review",
+    "split",
+    "campaign_id"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "0.1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^bsb-[0-9a-z-]+$"
+    },
+    "content": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sender": {
+      "description": "Who the message claims to come from. Genuine Indian bank and service SMS arrive from TRAI DLT-registered headers (e.g. VM-HDFCBK); scams often come from ordinary mobile numbers. Mobile numbers must be masked.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "header"
+      ],
+      "properties": {
+        "type": {
+          "enum": [
+            "dlt_header",
+            "mobile_number",
+            "short_code",
+            "email",
+            "unknown"
+          ]
+        },
+        "header": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Header as shown, e.g. VM-HDFCBK or +91 98xxx xxx21. Null when not visible."
+        }
+      }
+    },
+    "modality": {
+      "enum": [
+        "sms",
+        "whatsapp",
+        "screenshot_ocr",
+        "url_metadata",
+        "call_transcript",
+        "voice_note_transcript",
+        "unknown"
+      ]
+    },
+    "language": {
+      "description": "BCP 47 tag. Use a script subtag for romanized text, e.g. hi-Latn for Hinglish written in Latin script.",
+      "type": "string",
+      "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2})?$"
+    },
+    "label": {
+      "enum": [
+        "fraudulent",
+        "legitimate",
+        "ambiguous"
+      ]
+    },
+    "category": {
+      "enum": [
+        "upi_payment_fraud",
+        "otp_credential_theft",
+        "banking_impersonation",
+        "government_impersonation",
+        "employment_scam",
+        "investment_fraud",
+        "delivery_parcel_scam",
+        "tech_support_scam",
+        "social_engineering",
+        "phishing_malicious_link",
+        "legitimate",
+        "unknown"
+      ]
+    },
+    "attacker_intent": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "manipulation_signals": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "uniqueItems": true
+    },
+    "evidence_spans": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "signal",
+          "start",
+          "end",
+          "text"
+        ],
+        "properties": {
+          "signal": {
+            "type": "string"
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "dataset",
+        "label_source",
+        "prelabel_models",
+        "annotators",
+        "human_reviewed",
+        "blind_review"
+      ],
+      "properties": {
+        "source": {
+          "description": "Where the message came from. public_dataset: an imported corpus (named in `dataset`). collected: one of the real messages gathered for the pilot. synthetic: LLM- or template-generated. adversarial_rewrite: a hand-made variant of another record. augmented: a programmatic variant (typos, OCR noise, look-alike letters...) of the record named in derived_from, inheriting its label.",
+          "enum": [
+            "public_dataset",
+            "collected",
+            "synthetic",
+            "adversarial_rewrite",
+            "augmented"
+          ]
+        },
+        "dataset": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Source corpus for public_dataset rows, e.g. imc2025-fishing-for-smishing."
+        },
+        "derived_from": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "id of the record this was rewritten from, if any"
+        },
+        "label_source": {
+          "description": "Who set the final label. human: a reviewer confirmed or wrote it. model_prelabel: an unreviewed LLM pre-label (training split only). set_in_code: fixed by the generator before the text was produced (synthetic rows).",
+          "enum": [
+            "human",
+            "model_prelabel",
+            "set_in_code",
+            "source_dataset"
+          ]
+        },
+        "prelabel_models": {
+          "description": "Models that pre-labelled the row, if any, e.g. claude-fable-5-2, claude-opus-5-5.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "annotators": {
+          "description": "Pseudonymous reviewer ids, never names. Empty when no human has seen the row.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "human_reviewed": {
+          "type": "boolean"
+        },
+        "blind_review": {
+          "type": "boolean",
+          "description": "The reviewer labelled without seeing the model pre-label."
+        }
+      }
+    },
+    "annotation_confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Reviewer confidence in the label; null when no human has reviewed the row."
+    },
+    "collection_date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1
+    },
+    "consent_status": {
+      "enum": [
+        "not_required",
+        "obtained",
+        "pending",
+        "withdrawn"
+      ]
+    },
+    "privacy_review": {
+      "enum": [
+        "pending",
+        "approved",
+        "rejected"
+      ]
+    },
+    "split": {
+      "enum": [
+        "train",
+        "validation",
+        "test",
+        "unseen_campaign"
+      ]
+    },
+    "campaign_id": {
+      "description": "Groups messages from the same scam template or campaign. All records sharing a campaign_id must be in the same split. Null for one-off messages.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  }
+}
