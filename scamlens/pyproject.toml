@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "ScamLens System One: a compact decision model for multilingual digital fraud detection"
 readme = "README.md"
 requires-python = ">=3.12"
+license = { text = "MIT" }
 dependencies = [
     "jsonschema>=4.21",
 ]
