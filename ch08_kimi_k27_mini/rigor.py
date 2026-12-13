@@ -22,7 +22,7 @@ Samples and decisions land in rigor_ledger.jsonl. This script never edits
 01_train_kimi_mini.py, touches git, or changes evaluate() — it only decides.
 
 Edit TRAIN_CMD below once per session to match your machine/corpus (context
-length, batch size, time budget) — see AUTORESEARCH.md.
+length, batch size, time budget) — see docs/AUTORESEARCH.md.
 """
 
 import argparse
@@ -39,10 +39,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 TRAIN_SCRIPT = ROOT / "01_train_kimi_mini.py"
 
-# Edit this to match your machine, variant, and corpus (see AUTORESEARCH.md).
+# Edit this to match your machine, variant, and corpus (see docs/AUTORESEARCH.md).
 # Tuned here for a 64GB Apple Silicon machine on av_xxs — shrink
 # context-length/batch-size for larger variants or smaller hardware (see the
-# variant/hardware table in AUTORESEARCH.md).
+# variant/hardware table in docs/AUTORESEARCH.md).
 TRAIN_CMD = [
     sys.executable, "01_train_kimi_mini.py",
     "--variant", "av_xxs",

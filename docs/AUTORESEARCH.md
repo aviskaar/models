@@ -20,7 +20,7 @@ This document is the full protocol. For a quick invocable entry point, see
 |---|---|---|---|
 | `av_xxs` | 0.29B / 0.11B | Any laptop CPU/GPU | `1024`/`8` (smoke-tested), `2048`/`16` on a 64GB Apple Silicon machine |
 | `av_xs` | 1.34B / 0.32B | Single 48–64GB unified-memory machine (Apple Silicon) | `2048`/`4` or `1024`/`16` — see `ch08_kimi_k27_mini/TRAIN-ON-64GB-MAC.md` |
-| `av_s` | 3.74B / 0.93B | Rented 24GB+ GPU (offloaded optimizer) or 80GB-class GPU | Not yet exercised end-to-end — start conservative, see `KIMI-K2.7-MINI-COST-ESTIMATE.md` |
+| `av_s` | 3.74B / 0.93B | Rented 24GB+ GPU (offloaded optimizer) or 80GB-class GPU | Not yet exercised end-to-end — start conservative, see `aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md` |
 | `av_m` | 4.80B / 1.09B | Rented 80GB-class GPU | Same as above |
 | `av_l` | 6.41B / 1.53B | Rented 80GB-class GPU | Same as above |
 
@@ -31,7 +31,7 @@ first run at those sizes as calibration (start small, watch for OOM, grow from t
 value to copy.
 
 The attention implementation is **O(seq_len²) in memory** (no fused kernel yet — see
-`KIMI-K2.7-MINI-COST-ESTIMATE.md` §7), so context length and batch size trade off against each other
+`aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md` §7), so context length and batch size trade off against each other
 rather than scaling independently. `TRAIN-ON-64GB-MAC.md` has a worked memory table for `av_xs` at
 several context/batch combinations if you need a concrete reference for the tradeoff math.
 
@@ -44,7 +44,7 @@ Work with the user to:
 2. **Create the branch**: `git checkout -b autoresearch/<tag>` from current `main`.
 3. **Read the in-scope files**:
    - `README.md`, `CLAUDE.md` — repo context.
-   - `KIMI-K2.7-MINI-SPEC.md` — architecture rationale for the five presets.
+   - `aviskaar/KIMI-K2.7-MINI-SPEC.md` — architecture rationale for the five presets.
    - `ch08_kimi_k27_mini/01_train_kimi_mini.py` — training loop, optimizer, hyperparameters. **You edit this.**
    - `pkg/llms_from_scratch/kimi_k27_mini.py` — model architecture, including the `KIMI_K27_MINI_CONFIG_*` dict for your chosen variant. **You edit this too.**
 4. **Verify a real corpus exists**: check `ch08_kimi_k27_mini/data/*.txt`. If missing, tell the human
@@ -205,5 +205,5 @@ overhead. If a run runs more than 2x over, kill it and treat it as a failure.
 
 **NEVER STOP**: once the loop starts, don't pause to ask whether to continue. The human may be away
 and expects autonomous progress until manually interrupted. If out of ideas: re-read
-`KIMI-K2.7-MINI-SPEC.md` and `KIMI-K2.7-MINI-COST-ESTIMATE.md` for angles, try combining previous
+`aviskaar/KIMI-K2.7-MINI-SPEC.md` and `aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md` for angles, try combining previous
 near-misses, or attempt more structural changes (routing, LoRA ranks, dense/MoE layer split).

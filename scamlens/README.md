@@ -66,7 +66,7 @@ python -m scamlens.bench benchmark/pilot/pilot.jsonl
 ## Data
 
 Datasets and checkpoints are not committed (see `.gitignore` and `specs/architecture.md` section 9.4).
-They live on the external SSD, under `SCAMLENS_DATA_ROOT` (default `/Volumes/<drive>/scamlens`):
+They live on an external drive, under the directory named by `SCAMLENS_DATA_ROOT` (required; for example `/Volumes/<drive>/scamlens`):
 
 ```
 data/raw/        downloaded public datasets, untouched

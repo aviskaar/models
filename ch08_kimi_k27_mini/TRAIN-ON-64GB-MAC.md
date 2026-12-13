@@ -1,7 +1,7 @@
 # Training on a 64GB Mac (Mac Mini / MacBook Pro, Apple Silicon)
 
 This guide targets **Aviskaar-XS** (1.34B total params, 0.32B active) — the preset specifically
-sized for a single machine with 48-64GB of unified memory, per `KIMI-K2.7-MINI-SPEC.md`. It's one
+sized for a single machine with 48-64GB of unified memory, per `docs/aviskaar/KIMI-K2.7-MINI-SPEC.md`. It's one
 size up from Aviskaar-XXS (already verified end-to-end on a 48GB machine — see
 `TRAIN-AVISKAAR-XXS.md` for that run's real results); with a full 64GB of dedicated headroom, XS is
 the natural next step.
@@ -9,7 +9,7 @@ the natural next step.
 **Memory reality check**: even the worst-case estimate (fp32 weights + fp32 gradients + fp32 AdamW
 optimizer state, no mixed precision at all) is `1.34e9 params × 16 bytes ≈ 21.4 GB` — comfortably
 under 64GB, leaving 40GB+ for macOS, activations, and the data pipeline. No optimizer offloading or
-8-bit tricks needed. Full math in `KIMI-K2.7-MINI-COST-ESTIMATE.md`.
+8-bit tricks needed. Full math in `docs/aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md`.
 
 ## 1. Set up
 
@@ -68,7 +68,7 @@ Notes on the choices above, based on what actually worked for Aviskaar-XXS on a 
 ### Going past context 1024
 
 The current attention implementation is **O(seq_len²) in memory** (no FlashAttention-style fused
-kernel yet — see `KIMI-K2.7-MINI-COST-ESTIMATE.md` §7), so context length and batch size trade off
+kernel yet — see `docs/aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md` §7), so context length and batch size trade off
 against each other, not independently. Worked out for Aviskaar-XS (18 layers, 12 heads) against a
 64GB budget (weights + gradients + AdamW optimizer state alone is ~21.4GB fp32, before activations):
 
@@ -140,5 +140,5 @@ PYTHONPATH=../pkg python 02_generate.py \
 `MoEFeedForward` currently loops over experts in Python rather than batching the computation. This
 is the direct cause of the (correct-but-slow) throughput measured on Apple Silicon in earlier runs —
 still real steps, still real learning, just not maximally fast per wall-clock hour. See
-`KIMI-K2.7-MINI-COST-ESTIMATE.md` and `AVISKAAR-MODELS-BROCHURE.md` for the full throughput story and
+`docs/aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md` and `docs/aviskaar/AVISKAAR-MODELS-BROCHURE.md` for the full throughput story and
 what would fix it.

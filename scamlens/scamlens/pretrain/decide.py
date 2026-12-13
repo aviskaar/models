@@ -30,16 +30,16 @@ from pathlib import Path
 import numpy as np
 
 from scamlens.eval.data import load, standard_slices, write_report
-from scamlens.paths import data_root, reports_dir
+from scamlens.paths import configured_root, data_root, reports_dir
 from scamlens.pretrain.probe import TOKENIZER, _scores
 from scamlens.pretrain.zorp_run import ZORP_PY, ZORP_TRAIN
 from scamlens.runlog import RunLog
 
 CHECKPOINTS = {
-    "20m": Path("/Volumes/<drive>/scamlens/runs/zorp-sanity-20m/step_30518"),
-    "40m": Path("/Volumes/<drive>/scamlens/runs/zorp-pt-40m/step_30518"),
+    "20m": (configured_root() / "runs/zorp-sanity-20m/step_30518"),
+    "40m": (configured_root() / "runs/zorp-pt-40m/step_30518"),
     # 40M after continued pretraining on bsb-v3 train messages (calibration groups excluded), no labels.
-    "40m-dapt": Path("/Volumes/<drive>/scamlens/runs/zorp-dapt-40m-v3/step_245"),
+    "40m-dapt": (configured_root() / "runs/zorp-dapt-40m-v3/step_245"),
 }
 
 

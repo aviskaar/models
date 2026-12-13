@@ -4,11 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this repo is
 
+Two projects: Aviskaar (below) and ScamLens System One (`scamlens/`, its own README and tests;
+run `pytest` from `scamlens/` with `SCAMLENS_DATA_ROOT` set for anything that touches data).
+
 Aviskaar is a from-scratch PyTorch reimplementation of the Kimi-K2.7-Code architecture (QLoRA-decomposed
 / Multi-Head Latent attention, YaRN-scaled RoPE, sigmoid-routed sparse MoE with a shared expert), scaled
 down to five trainable presets (`av_xxs` through `av_l`, 0.3B-6.4B total params). The full rationale,
 architecture spec, cost/hardware analysis, and verified training results live in the markdown/PDF docs
-at the repo root — read `AVISKAAR-MODELS-BROCHURE.md` and `KIMI-K2.7-MINI-SPEC.md` before making
+under `docs/aviskaar/` — read `docs/aviskaar/AVISKAAR-MODELS-BROCHURE.md` and `docs/aviskaar/KIMI-K2.7-MINI-SPEC.md` before making
 architectural changes.
 
 ## Commands
@@ -64,7 +67,7 @@ a forward pass touches them:
   with a separate small RoPE-only slice (`qk_rope_head_dim`) shared across all heads rather than
   up-projected. **This computes the full `[seq_len, seq_len]` attention score matrix directly** (no
   FlashAttention-style fused kernel) — memory scales O(seq_len²), which is the reason long-context
-  (128K+) training isn't currently feasible on a single GPU. See `KIMI-K2.7-MINI-COST-ESTIMATE.md` §7
+  (128K+) training isn't currently feasible on a single GPU. See `docs/aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md` §7
   before changing context lengths significantly; the fix path is swapping in
   `torch.nn.functional.scaled_dot_product_attention`, not yet done.
 - **`MoEFeedForward`** — sigmoid-scored (not softmax) top-k expert routing with `norm_topk_prob` and a
@@ -92,7 +95,7 @@ at startup, so a loaded checkpoint's actual embedding size may not match the val
 `KIMI_K27_MINI_CONFIGS`. Also supports `--time-budget <seconds>`, which overrides
 `--max-steps`/`--num-epochs` and cycles the dataset until the wall-clock budget is hit, printing a
 grep-able `val_loss`/`peak_vram_mb`/etc. summary block at the end — this is what
-`AUTORESEARCH.md`'s autonomous experiment loop (also runnable as the `autoresearch` skill under
+`docs/AUTORESEARCH.md`'s autonomous experiment loop (also runnable as the `autoresearch` skill under
 `.claude/skills/`) drives to compare experiments on equal footing regardless of what changed.
 `ch08_kimi_k27_mini/rigor.py` adds noise-aware (bootstrap significance) keep/discard on top of that,
 since single MPS/CPU runs aren't bit-for-bit reproducible even with the seed pinned.

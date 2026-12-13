@@ -1,37 +1,65 @@
-# Aviskaar
+# Aviskaar Models
 
-Aviskaar (आविष्कार, "invention"/"discovery") is a family of small, code-focused language models —
-**Aviskaar-XXS / XS / S / M / L** (0.3B–6.4B total params) — that reimplement the full architectural
-sophistication of a 230B-parameter frontier code model (Kimi-K2.7-Code: QLoRA-decomposed / Multi-Head
-Latent attention, YaRN-scaled RoPE, sigmoid-routed sparse MoE with a shared expert) at a scale
-trainable from scratch on a single rented GPU, a Mac with 48GB+ unified memory, or even a laptop CPU
-for wiring checks.
+Small models trained from scratch, on hardware a single team can own. This repository holds two projects:
 
-Read `AVISKAAR-MODELS-BROCHURE.md` (or the PDF) for the full rationale — what this is, why it exists,
-and where it's headed. `KIMI-K2.7-MINI-SPEC.md` documents the architecture in detail;
-`KIMI-K2.7-MINI-COST-ESTIMATE.md` covers hardware requirements and training economics, including a
-dedicated section on why long-context (128K/256K) training needs an attention-kernel change first,
-not just a bigger GPU rental.
+| Project | What it is | Status |
+|---|---|---|
+| [**ScamLens System One**](scamlens/) | A 42.2M-parameter scam-message classifier for English, Hindi and Hinglish, pretrained from scratch on one Mac | **Released**: weights, paper, code |
+| [**Aviskaar**](#aviskaar) | A family of small code models (0.3B to 6.4B) that reimplement the Kimi-K2.7-Code architecture at trainable scale | In development |
 
-## Repo layout
+---
 
+## 📣 New: ScamLens System One
+
+**ScamLens System One** tells you whether a text message is a scam. It reads English, Hindi in Devanagari, and Hinglish (Hindi typed in Latin letters). We trained the tokenizer, the 42.2M-parameter decoder and the decision head from scratch on **one Apple M4 Pro Mac mini**, using only commercially licensed data. The weights are MIT.
+
+| | |
+|---|---|
+| **Macro F1** | 0.978 ± 0.003 (3 seeds) |
+| **False alarms** | 2.1% ± 0.2 single model; 0.85% with a 12-model ensemble |
+| **Latency** | 3.6 ms p95 per message on the Mac |
+| **Compared with** | mmBERT-small (141M, ~3T pretraining tokens): 0.985 / 1.3%. ScamLens has under a third of the parameters and under a third of the latency |
+| **Compute** | 18 h pretraining on 1.0B tokens; 33.7 h for the whole project |
+
+- **Model:** [huggingface.co/aviskaar-lab/scamlens-system-one-42m](https://huggingface.co/aviskaar-lab/scamlens-system-one-42m). Base model, three fine-tuned seeds, the 12-model ensemble, the tokenizer and a self-contained MLX loader.
+- **Paper:** *ScamLens System One: Pretraining a 42M-Parameter Scam-Message Detector for English, Hindi and Hinglish from Scratch on a Single Mac*, by Aditya Karnam Gururaj Rao and Arjun Jaggi. It is in arXiv moderation; the source is in [`scamlens/paper/`](scamlens/paper/).
+- **Framework:** trained with [Zorp RL Studio](https://github.com/aviskaar/zorp). The fixes it needed are in [aviskaar/zorp#383](https://github.com/aviskaar/zorp/pull/383).
+- **Code and design:** [`scamlens/`](scamlens/) has the data pipeline, BharatScamBench builder, training drivers and evaluation; [`scamlens/docs/`](scamlens/docs/) has the design record.
+
+```bash
+pip install mlx tokenizers huggingface_hub
+hf download aviskaar-lab/scamlens-system-one-42m --local-dir scamlens-model && cd scamlens-model
+python scamlens_mlx.py "Dear customer, your KYC has expired. Update at http://bit.ly/x or your account will be blocked."
 ```
-pkg/llms_from_scratch/
-  kimi_k27_mini.py         # Model: KimiK27MiniModel, MultiHeadLatentAttention, MoEFeedForward, ...
-  tests/test_kimi_k27_mini.py
-ch08_kimi_k27_mini/
-  01_train_kimi_mini.py    # Single-node training script, checkpoint/resume support
-  02_generate.py           # Load a checkpoint and sample from it
-  data/fetch_corpus.py     # Fetch a real, filtered, permissively-licensed Python corpus
-  TRAIN-AVISKAAR-XXS.md    # Verified step-by-step quickstart for the smallest preset
-KIMI-K2.7-SPEC.md               # Full-scale Kimi K2.7 architecture reference
-KIMI-K2.7-MINI-SPEC.md          # Aviskaar architecture spec (all 5 presets)
-KIMI-K2.7-MINI-PLAN.md          # Implementation plan / phase tracking
-KIMI-K2.7-MINI-COST-ESTIMATE.md # Hardware requirements, RunPod pricing, long-context findings
-AVISKAAR-MODELS-BROCHURE.md     # Project rationale, vision, verified results
-```
 
-## Quickstart
+> **Caveat:** all reported numbers use labels from the source datasets, not yet verified by people. Human adjudication of the holdout is in progress. See the model card and the paper's limitations section.
+
+---
+
+## Aviskaar
+
+Aviskaar (आविष्कार, "invention" or "discovery") is a family of small, code-focused language models: **Aviskaar-XXS / XS / S / M / L**, from 0.3B to 6.4B total parameters. It reimplements the architecture of a 230B-parameter frontier code model, Kimi-K2.7-Code:
+- QLoRA-decomposed / multi-head latent attention;
+- YaRN-scaled RoPE;
+- sigmoid-routed sparse MoE with a shared expert.
+
+The point is a scale you can train from scratch on a single rented GPU or a Mac with 48GB+ of unified memory. A laptop CPU is enough to check the wiring.
+
+Start with [`docs/aviskaar/AVISKAAR-MODELS-BROCHURE.md`](docs/aviskaar/AVISKAAR-MODELS-BROCHURE.md) (or the PDF) for the rationale. Then:
+- [`KIMI-K2.7-MINI-SPEC.md`](docs/aviskaar/KIMI-K2.7-MINI-SPEC.md) documents the architecture.
+- [`KIMI-K2.7-MINI-COST-ESTIMATE.md`](docs/aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md) covers hardware and training costs. It explains why long-context (128K/256K) training needs an attention-kernel change first, not just a bigger GPU.
+
+### Presets
+
+| Variant | Total params | Active params | Target hardware |
+|---|---|---|---|
+| Aviskaar-XXS | 0.29B | 0.11B | Any laptop CPU/GPU |
+| Aviskaar-XS | 1.34B | 0.32B | Single 48-64GB unified-memory machine (Apple Silicon) |
+| Aviskaar-S | 3.74B | 0.93B | Rented 24GB+ GPU (offloaded optimizer) or 80GB-class GPU |
+| Aviskaar-M | 4.80B | 1.09B | Rented 80GB-class GPU |
+| Aviskaar-L | 6.41B | 1.53B | Rented 80GB-class GPU |
+
+### Quickstart
 
 ```bash
 python3.12 -m venv .venv   # torch has no 3.13/3.14 wheels yet as of writing
@@ -47,7 +75,7 @@ python fetch_corpus.py --target-mb 100 --out aviskaar_python_corpus.txt
 cd ..
 ```
 
-Train Aviskaar-XXS (the smallest preset — full walkthrough in `TRAIN-AVISKAAR-XXS.md`):
+Train Aviskaar-XXS, the smallest preset. The full walkthrough is in [`TRAIN-AVISKAAR-XXS.md`](ch08_kimi_k27_mini/TRAIN-AVISKAAR-XXS.md).
 
 ```bash
 mkdir -p checkpoints
@@ -64,8 +92,7 @@ PYTHONPATH=../pkg python 01_train_kimi_mini.py \
   --save-path checkpoints/aviskaar_xxs.pt
 ```
 
-Resume later with `--resume-from checkpoints/aviskaar_xxs.pt`; sample from a checkpoint with
-`02_generate.py --checkpoint checkpoints/aviskaar_xxs.pt --prompt "def "`.
+To resume, pass `--resume-from checkpoints/aviskaar_xxs.pt`. To sample from a checkpoint, run `02_generate.py --checkpoint checkpoints/aviskaar_xxs.pt --prompt "def "`.
 
 Run the test suite:
 
@@ -73,25 +100,28 @@ Run the test suite:
 PYTHONPATH=pkg pytest pkg/llms_from_scratch/tests/test_kimi_k27_mini.py -v
 ```
 
-## Presets
+### Autonomous training experiments
 
-| Variant | Total params | Active params | Target hardware |
-|---|---|---|---|
-| Aviskaar-XXS | 0.29B | 0.11B | Any laptop CPU/GPU |
-| Aviskaar-XS | 1.34B | 0.32B | Single 48-64GB unified-memory machine (Apple Silicon) |
-| Aviskaar-S | 3.74B | 0.93B | Rented 24GB+ GPU (offloaded optimizer) or 80GB-class GPU |
-| Aviskaar-M | 4.80B | 1.09B | Rented 80GB-class GPU |
-| Aviskaar-L | 6.41B | 1.53B | Rented 80GB-class GPU |
+An agent can iterate on hyperparameters and architecture by itself: fixed time-budget training runs, one git branch per experiment, and keep or discard on `val_loss`. See [`docs/AUTORESEARCH.md`](docs/AUTORESEARCH.md) and the `autoresearch` skill under `.claude/skills/`. It works for any preset, `av_xxs` through `av_l`.
 
-## Autonomous training experiments
+---
 
-To let an agent iterate on hyperparameters/architecture autonomously (fixed time-budget training
-runs, git-branch-per-experiment, keep/discard on `val_loss`), see `AUTORESEARCH.md` and the
-`autoresearch` skill under `.claude/skills/`. Works for any preset (`av_xxs` through `av_l`).
+## Repository layout
 
-## Note on data and checkpoints
+```
+scamlens/                         ScamLens System One (own README, model card, tests)
+  scamlens/                       package: data pipeline, baselines, pretraining and decision fine-tune drivers
+  paper/                          arXiv paper source and build script
+  docs/  specs/  tests/           design record, specs, 108 tests
+pkg/llms_from_scratch/            Aviskaar model code and tests
+ch08_kimi_k27_mini/               Aviskaar training, generation, corpus fetch, guides
+docs/
+  aviskaar/                       Aviskaar specs, plan, cost estimate, brochure
+  AUTORESEARCH.md                 autonomous experiment protocol
+```
 
-Training corpora (`ch08_kimi_k27_mini/data/*.txt`) and model checkpoints
-(`ch08_kimi_k27_mini/checkpoints/*.pt`) are `.gitignore`'d — corpora are multi-hundred-MB and fully
-reproducible via `fetch_corpus.py`; checkpoints are multi-GB (weights + optimizer state) and exceed
-GitHub's 100MB per-file limit. Regenerate both locally rather than expecting them in the repo.
+## Data and checkpoints
+
+Large artifacts are kept out of git:
+- **Aviskaar:** corpora (`ch08_kimi_k27_mini/data/*.txt`) are hundreds of MB and can be rebuilt with `fetch_corpus.py`. Checkpoints (`ch08_kimi_k27_mini/checkpoints/*.pt`) are several GB each, beyond GitHub's 100MB file limit.
+- **ScamLens:** datasets, checkpoints and run outputs live outside the repo. The released weights are on [Hugging Face](https://huggingface.co/aviskaar-lab/scamlens-system-one-42m).
