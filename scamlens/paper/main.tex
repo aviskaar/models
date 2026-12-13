@@ -1,0 +1,473 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+
+\newcommand{\fa}{false alarms}
+\newcommand{\Fa}{False alarms}
+\newcommand{\pct}{\%}
+
+\title{\textbf{ScamLens System One: Pretraining a 42M-Parameter Scam-Message Detector for English, Hindi and Hinglish from Scratch on a Single Mac}}
+
+\author{Aditya Karnam Gururaj Rao\\ \small\texttt{adityakarnam.grao@gmail.com} \and Arjun Jaggi\\ \small\texttt{arjunjaggi@gmail.com}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Scam messages in India arrive in English, in Hindi written in Devanagari, and in Hinglish, Hindi typed in Latin letters. A filter for them should run on a phone or a small server and, if its weights are to be released for commercial use, be trained only on data that permits it. We report the full construction of such a model, \emph{ScamLens System One}, built in four days on one Apple M4 Pro Mac mini with 64\,GB of memory. We trained a 16K-token tokenizer and pretrained a 42.2M-parameter decoder from scratch on 1.0B tokens of commercially licensed English, Hindi and romanised Hindi text in 18 hours. We then fine-tuned it to decide ``scam or safe'' on BharatScamBench, an 18,935-message benchmark we assembled from public data, our own templates and generated messages. On a 4,352-message holdout, three seeds of the fine-tuned model reach $0.978 \pm 0.003$ macro F1 and $2.1\% \pm 0.2$ \fa{} at a 3.6\,ms p95 single-message latency. A fine-tuned mmBERT-small encoder (141M parameters, pretrained on about 3T tokens) reaches 0.985 and 1.3\%. The 42.2M model has fewer \fa{} than an 18.9M control in every seed, though the two tie on macro F1. Before fine-tuning, the pretrained model's language-model loss was no better a scam detector than message length. A cross-fitted ensemble of twelve 42.2M models, with its cut-off chosen on out-of-fold training scores, reaches 98.21\% accuracy at 0.85\% \fa{} (95\% interval 0.54 to 1.32\%). We report this as indicative: it has 506M parameters in total, and the holdout was scored once in each of four rounds. None of the holdout labels has been reviewed by a person yet, so no deployment gate is claimed. We also report the defects we found and fixed in the training framework (the first among them, a pretraining loop with no position encoding), a tokenizer fix that raised Hindi characters per token from 1.74 to 3.07, a shortcut that let an n-gram baseline score 0.987 macro F1 while flagging 71\% of legitimate Indian bank messages, and a ledger of all 134 compute sessions.
+\end{abstract}
+
+\section{Introduction}
+
+Fraudulent SMS and chat messages are an everyday problem for Indian phone users: fake KYC deadlines, parcel-customs fees, electricity disconnection notices, UPI ``collect'' requests and part-time job offers. Three facts make the problem harder than generic spam filtering. First, the language mix: the same scam arrives in English, Hindi and Hinglish, and models trained on English collapse on the other two. Second, the legitimate messages that matter most look like scams. A genuine bank debit alert, a real electricity bill with a payment link and a real courier OTP share vocabulary, structure and urgency with the frauds that imitate them. Third, deployment: a filter that sees personal messages is most useful on the device or inside a regulated perimeter, which argues for a small model whose weights can be shipped.
+
+This paper documents building such a model end to end and reports what the measurements supported. We ran two tracks under rules fixed before training. \textbf{Track A} fine-tunes mmBERT-small \citep{marone2025mmbert}, a 141M-parameter multilingual encoder pretrained on about 3T tokens; it is the reference and, later, the teacher. \textbf{Track B}, the subject of this paper, trains its own tokenizer and pretrains a small decoder from scratch on one Mac, then fine-tunes it for the decision. Track B's weights are intended for release under MIT, so its pretraining data was restricted to MIT, Apache-2.0, CC BY and ODC-By sources.
+
+\paragraph{Contributions.}
+\begin{enumerate}
+\item \textbf{A from-scratch recipe that fits one desktop machine.} A 16,384-token BPE tokenizer, a 42.2M-parameter decoder pretrained on 1.004B tokens in 17\,h\,59\,min at 15,490 tokens/s, and a decision fine-tune of 7.4 minutes. Fine-tuned, it reaches 0.978 macro F1 and 2.1\% \fa{} on our holdout (three seeds), within 0.7 points of macro F1 of a 141M encoder pretrained on about 3,000 times as many tokens, at 3.6\,ms p95 against 9 to 12\,ms (\S\ref{sec:finetune}).
+\item \textbf{Negative and diagnostic results that set expectations.} A pretrained model's loss is not a zero-shot scam detector. A frozen linear probe cannot separate an 18.9M from a 42.2M model, while fine-tuning can, on \fa{}. Bidirectional attention does not help a causally pretrained model. Question-in-input decision heads cost accuracy at equal budget (\S\ref{sec:bench}, \S\ref{sec:trackA}).
+\item \textbf{An operating-point lesson.} When we pushed for a stricter target (1 to 1.5\% \fa{}), the ranking of the models was already good enough; what failed was the cut-off chosen on a small calibration split. Choosing it on cross-fitted out-of-fold scores over the whole training set, with ensembles of matching size, met the target (\S\ref{sec:goal}).
+\item \textbf{A build log.} Eleven defects in the pretraining framework and the data pipeline, each found by a measurement and fixed with a test, and a ledger of every compute session with wall time, memory and concurrency (\S\ref{sec:journey}, \S\ref{sec:compute}).
+\end{enumerate}
+
+\paragraph{What this paper does not claim.} Every number here is on a held-out split whose labels come from the source datasets or were fixed in code; none has been reviewed by a person. Our selection gates (\S\ref{sec:setup}) are defined on a human-labelled test set of real messages that is still being labelled, so we do not claim that any model passes them. 46\% of the holdout is real text; all of its Hindi and Hinglish is synthetic or rephrased.
+
+\section{Related work}
+
+\paragraph{SMS scam and spam detection.} The UCI SMS Spam Collection \citep{almeida2011sms} established SMS spam filtering as a benchmark task, but its spam is mostly premium-rate marketing rather than fraud, and its legitimate messages are not Indian. The IMC 2025 ``Fishing for Smishing'' release \citep{imc2025smishing} provides about 8,200 real India-linked scam SMS with personal data masked; it has no legitimate messages. Public Hindi and Hinglish scam sets are synthetic or machine-translated \citep{ridham115}. In India, registered businesses send SMS from headers registered under TRAI's DLT framework \citep{trai2018tcccpr}, which makes the sender a strong signal; none of the public datasets we used records the sender.
+
+\paragraph{Small multilingual encoders and decision models.} ModernBERT \citep{warner2024modernbert} and its multilingual successor mmBERT \citep{marone2025mmbert} show that small encoders trained on trillions of tokens are strong classifiers. Narrow Decision Models \citep{ndm2026} write questions and options into the input under a tree-shaped attention mask, which makes answers invariant to option order. They build on an mmBERT encoder and do not pretrain from scratch.
+
+\paragraph{Pretraining small models.} Our decoder follows the Qwen family \citep{qwen2025qwen25}: rotary position embeddings \citep{su2021roformer}, grouped-query attention \citep{ainslie2023gqa}, SwiGLU \citep{shazeer2020glu}, RMSNorm \citep{zhang2019rmsnorm} and QK-norm \citep{henry2020qknorm}, trained with AdamW \citep{loshchilov2019adamw} in MLX \citep{mlx2023}. At about 24 tokens per parameter we sit near the compute-optimal ratio of \citet{hoffmann2022chinchilla}. Continued pretraining on in-domain text follows \citet{gururangan2020dontstop}.
+
+\paragraph{Calibration, distillation, ensembles and selection.} We use temperature scaling \citep{guo2017calibration}, expected calibration error \citep{naeini2015ece}, distillation from a teacher's probabilities \citep{hinton2015distilling} and seed ensembles \citep{lakshminarayanan2017ensembles}. Our out-of-fold cut-off selection borrows cross-fitting from \citet{chernozhukov2018dml}. Selection bias from repeated looks at an evaluation set \citep{cawley2010overfitting}, leakage \citep{kapoor2023leakage} and shortcut learning \citep{geirhos2020shortcut} shaped our protocol and our caveats.
+
+\section{Setup}\label{sec:setup}
+
+\subsection{Rules fixed before training}
+We fixed these rules before training anything:
+\begin{itemize}
+\item \textbf{Selection gates.} Macro F1 $\geq 0.90$ overall and $\geq 0.85$ per language; \fa{} on legitimate messages $\leq 3\%$; ECE $\leq 0.05$; text-only p95 latency $\leq 50$\,ms on the Mac. Among models that pass, the smallest wins. The gates are judged only on the human-labelled real test set.
+\item \textbf{Fixed budgets.} Until that test set exists, the holdout is for reporting only. Training budgets are fixed, and no checkpoint is selected on the holdout.
+\item \textbf{Label provenance.} Labels written by a model are used only in training. Synthetic rows get their label in code, before their text is generated. Test labels are always human.
+\item \textbf{Languages.} English (\texttt{en}), Hindi in Devanagari (\texttt{hi}) and Hinglish (\texttt{hi-Latn}) are reported as separate slices. Tags are derived from the text, not from the source's metadata.
+\end{itemize}
+
+\subsection{BharatScamBench}
+
+\begin{table}[t]
+\centering\small
+\caption{BharatScamBench v3: training split (14,583 messages) and holdout (4,352). Augmented rows are noisy copies of other rows (typos, OCR noise, Hinglish respellings, look-alike letters on scams only), applied to 25\% of rows without regard to label and kept in their parent's split.}
+\label{tab:data}
+\begin{tabular}{llrrrr}
+\toprule
+Source & Kind, licence & \multicolumn{2}{c}{Train} & \multicolumn{2}{c}{Holdout}\\
+ & & scam & legit & scam & legit\\
+\midrule
+IMC 2025 \citep{imc2025smishing} & real Indian scam SMS, CC BY 4.0 & 3,447 & 0 & 834 & 0\\
+UCI SMS \citep{almeida2011sms} & real chat (ham only), CC BY 4.0 & 0 & 3,618 & 0 & 879\\
+carnageiron \citep{carnageiron} & real Indian chat (ham only), Apache-2.0 & 0 & 986 & 0 & 272\\
+Ridham115 \citep{ridham115} & synthetic look-alikes, CC BY 4.0 & 533 & 568 & 231 & 213\\
+Our templates & 41 templates, 6 families, MIT & 116 & 207 & 40 & 51\\
+Generated & LLM-written, label fixed per grid cell & 1,256 & 912 & 576 & 352\\
+Augmented copies & inherit parent & 1,369 & 1,571 & 436 & 468\\
+\midrule
+Total & & 6,721 & 7,862 & 2,117 & 2,235\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:data} lists the sources. Personal data is masked with one shared vocabulary (\texttt{<URL> <PHONE> <EMAIL> <ACCT> <DATE> <NUM>}), because a token only one source uses would let a model identify the source rather than the scam. URLs are fully masked because IMC had already removed the domains. Marketing messages labelled ``spam'' in the public sets are dropped, not relabelled, since marketing is not fraud in our sense.
+
+Two kinds of synthetic data target the shortcut described in \S\ref{sec:journey}:
+\begin{itemize}
+\item 41 hand-written templates in six families, including genuine bank alerts that warn against sharing OTPs;
+\item about 3,100 messages generated by Claude Opus 5.5 over a grid of 10 categories, 3 languages, 7 families and 2 channels. The label is fixed in code per grid cell, and the generator only writes text. It cost US\$11.55 at list price.
+\end{itemize}
+Whole templates and whole grid cells are held out (69 in all), so the holdout tests new phrasings rather than new fillings of known ones. A campaign or near-duplicate never spans two splits, and IMC rows with dates are split by time. The holdout has 3,328 English, 351 Hindi, 531 Hinglish and 142 other romanised Indian-language messages (Bengali, Marathi, Telugu, Tamil). We name the slices we report on: \emph{novel} (no near-copy in train, 3,694 messages), \emph{IMC later campaigns} (89, time split), \emph{look-alikes} (Ridham115, 444) and \emph{templates} (91).
+
+\subsection{Metrics}
+We report accuracy, macro F1, scam recall, the \fa{} rate on legitimate messages (FPR), ROC-AUC, recall at 1\% FPR, and ECE with 15 bins. Latency is single-message p95 on the Mac GPU with no other job running: we measured 62 to 89\,ms for the same model while the GPU was shared with a pretraining job, against 9 to 12\,ms alone. Intervals on proportions are Wilson score intervals \citep{wilson1927}. Seed spreads are standard deviations over three seeds.
+
+\section{The build, in order}\label{sec:journey}
+
+This section is the narrative of the project; later sections hold the measurements. The project ran from 29 November to 3 December 2026. Table~\ref{tab:defects} lists every defect we found, how it showed up, and what we changed.
+
+\paragraph{Days 0 and 1: survey and a shortcut.} We downloaded and profiled every Indian scam dataset we could find rather than trusting dataset cards. One ``Hindi'' set turned out to be UCI machine-translated. No public set contains real Hindi or Hinglish scams, or real legitimate Indian transactional SMS. That gap produced the first finding. A character n-gram logistic regression (4.9\,MB, 0.6\,ms) trained on the real data scored 0.987 macro F1 on a random validation split. It did so by learning that \emph{Indian transactional SMS means scam}: the only Indian bank, wallet and bill messages in the real data were scams. On held-out look-alike legitimate messages it raised 71\% \fa{}. We added the look-alike and template slices to validation, applied augmentation equally to both labels, and reported per-slice numbers from then on. On dataset v0 the same floor model then showed 25.5\% \fa{} on held-out templates and 41.2\% on Hindi.
+
+\paragraph{Day 1: the tokenizer.} The framework's BPE trainer used a GPT-2-style pre-tokenizer that groups letters only. Devanagari vowel signs are Unicode combining marks, so every Hindi word was cut at every vowel sign before BPE ran. Hindi got 1.74 characters per token, against mmBERT's 2.58 with a 256K vocabulary. We added an opt-in flag that keeps marks inside words. With it, our 16,384-token vocabulary gives 3.07 characters per token on held-out Hindi messages, ahead of mmBERT's 2.58, at the cost of a little on Hinglish (3.25 to 3.18; mmBERT 3.35) and English (3.62 to 3.49; mmBERT 3.88). The six mask tokens are single tokens.
+
+\paragraph{Day 2: reading the trainer before trusting it.} Before the first five-hour run we read the pretraining loop line by line. The model had \emph{no position encoding at all}: a configured RoPE base was never applied, so attention saw a bag of tokens. A self-check that shuffles word order now fails without positions. Documents were also concatenated with no end-of-text token, and the corpus was held as a Python list (about 36\,GB at 1B tokens). There was no validation loss, warmup or gradient clipping, and the sequence length was fixed. We fixed all of these with tests. Measured throughput for an 18.9M model was then 28,500 tokens/s, about 3.2 TFLOPS effective, matching the planning estimate.
+
+\paragraph{Day 2: a sanity run, and memorisation.} An 18.9M model (8 layers, width 384) trained on 0.5B tokens of a 283M-token corpus (pt-v0) in 5\,h\,23\,min. Loss fell smoothly, but samples showed it had memorised the scam SMS. From ``Dear customer, your account'' it wrote fluent scam text and ran straight into the next template. The SMS share had been repeated ten times, and the run made 1.8 passes, so each message was seen about 18 times. Held-out SMS scored 2.06 bits per character against 1.08 on seen SMS. General text showed no such gap: held out and seen were within 0.02 to 0.08 bits. The next corpus cut SMS repeats to three.
+
+\paragraph{Day 2: memory and restart.} Two fixes came from measuring memory:
+\begin{itemize}
+\item The framework reported memory 40 times too low: it reported MLX active memory, 0.28\,GB, for a process holding 11\,GB. Our evaluator, uncapped, reached a 36 to 50\,GB footprint for an 18.9M model, because MLX keeps freed buffers for every padded shape. A cache cap brought it to 2.8\,GB with identical numbers, and the cap became a training setting.
+\item For a run of nearly a day we added exact resume: optimizer moments, schedule step, tokens seen and sampler state. A test checks that a run stopped and resumed ends with the same weights as one left alone. A checkpoint without optimizer state is refused, not silently resumed with fresh moments. Encoding was parallelised and cached: 164\,s for 1B tokens, reused only while the corpus and tokenizer hashes match.
+\end{itemize}
+
+\paragraph{Day 3: the 42.2M pretrain, an evaluation habit, and the fine-tune.} The main pretrain finished overnight (\S\ref{sec:pretrain}). From then on every training run ended with an automatic check against the best earlier score on the same held-out text, flagging any part more than 0.01 bits per character worse. The check flagged the new model on SMS. Reading the flag by source showed that the rise was confined to the three sources that had been repeated in pretraining, which is memorisation going away. That day we also measured whether the pretrained model was already a detector (it was not, \S\ref{sec:bench}) and wrote the decision fine-tune (\S\ref{sec:finetune}). The day before, a spot check had also exposed the language tagger: Ridham115 declares the language it asked its generator for, and 336 of its ``Hinglish'' messages were English. The tagger now decides from script and function words; 522 of 18,935 tags changed.
+
+\paragraph{Day 4: a target operating point.} The product owner set a stricter target than our gates: 98 to 99\% accuracy with 1 to 1.5\% \fa{}, in at most five training rounds. \S\ref{sec:goal} is that story.
+
+\begin{table}[t]
+\centering\small
+\caption{Defects found while building, how each was detected, and the fix. All fixes have tests.}
+\label{tab:defects}
+\begin{tabular}{>{\raggedright}p{4.3cm}>{\raggedright}p{4.6cm}>{\raggedright\arraybackslash}p{5.4cm}}
+\toprule
+Defect & Detected by & Fix and effect\\
+\midrule
+No position encoding in pretraining & Reading the code before the first run & RoPE with explicit positions; a word-order self-check\\
+No end-of-text between documents; corpus as a Python list & Reading the code & Separator token; 4-byte token array (about 36\,GB avoided at 1B tokens)\\
+No validation loss, warmup or clipping & Reading the code & Held-out tail loss on step events; warmup and cosine; clip at 1.0\\
+Hindi split at every vowel sign & Characters per token by language & Keep combining marks: Hindi 1.74 to 3.07 chars/token\\
+Memory reported 40$\times$ low & macOS footprint sampler & Peak and cached memory on step events\\
+Evaluator footprint 36 to 50\,GB & Footprint sampler & MLX cache cap: 2.8\,GB, same numbers\\
+No resume; no token cache & Planning a 20\,h run & Exact resume (bitwise test); hashed token cache\\
+Warmup steps not forwarded by the job supervisor & Rust test & Forwarded; test fails if dropped\\
+n-gram floor learned ``Indian bank SMS is scam'' & Look-alike slice (71\% \fa{}) & Look-alike and template slices; label-blind augmentation\\
+Wrong language tags (English tagged Hinglish) & 35-message spot check & Tags from the text; 522 tags changed\\
+Look-alike letters added to legitimate copies & Reading \fa{} one by one & Scam-only homoglyphs (dataset v3); neutral on metrics\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Pretraining}\label{sec:pretrain}
+
+\paragraph{Corpus.} pt-v1 holds 1.004B tokens (3.75B characters):
+\begin{itemize}
+\item English from FineWeb-Edu \citep{penedo2024fineweb}, 1.9B characters;
+\item Hindi from Sangraha's verified part \citep{khan2024indicllmsuite}, 1.3B characters;
+\item Hinglish, 0.55B characters: we romanised a separate slice of Sangraha Hindi into casual spelling, because the only large romanised Hindi corpus is translated Wikipedia under a share-alike licence;
+\item in-domain SMS text from training-split messages of MIT-compatible sources (IMC, UCI, our templates), repeated three times.
+\end{itemize}
+Holdout text never enters the corpus, and one Sangraha shard is reserved for evaluation. Our romanised Hindi is formal Hindi in casual spelling, not real code-mixing.
+
+\paragraph{Model and schedule.} Both models follow the Qwen recipe described above, with tied embeddings and 256-token windows.
+\begin{itemize}
+\item \textbf{42.2M model:} 12 layers, width 512, 8 query and 2 key-value heads, SwiGLU width 1408, RoPE base 10,000.
+\item \textbf{Training:} one pass over pt-v1, batch $128\times256$ tokens, peak learning rate $8\times10^{-4}$, 600 warmup steps, cosine decay to zero, gradient clipping at 1.0, 30,518 steps.
+\item \textbf{Cost:} 17\,h\,59\,min at 15,490 tokens/s, peak footprint 34.8\,GB (26.6\,GB GPU), final validation loss 3.32 on an English tail.
+\item \textbf{18.9M control} (8 layers, width 384, SwiGLU 1024): 0.5B tokens of pt-v0, 5\,h\,23\,min.
+\end{itemize}
+
+\paragraph{Held-out language modelling.} Table~\ref{tab:bpc} compares the two models on the same held-out text. The 42.2M model is better on every general part, most on Hindi and Hinglish, which gained share in the corpus. On SMS it is worse overall (+0.048). The rise comes only from sources that were in pretraining (IMC, UCI, our templates), which the smaller model had seen about 18 times each. Sources never in pretraining improved or held level. Figure~\ref{fig:bpc} shows the 18.9M model still improving at the end of its schedule, which motivated the larger run.
+
+\begin{table}[t]
+\centering\small
+\caption{Held-out bits per character (lower is better), same text for both models.}
+\label{tab:bpc}
+\begin{tabular}{lrrr}
+\toprule
+Held-out part & 18.9M (pt-v0) & 42.2M (pt-v1) & Change\\
+\midrule
+English & 1.241 & 1.145 & $-0.096$\\
+Hindi & 1.357 & 1.239 & $-0.118$\\
+Hinglish & 1.458 & 1.320 & $-0.137$\\
+SMS, all 4,352 holdout messages & 2.055 & 2.103 & $+0.048$\\
+\quad IMC 2025 (in pretraining) & 0.950 & 1.185 & $+0.235$\\
+\quad UCI (in pretraining) & 2.238 & 2.432 & $+0.195$\\
+\quad our templates (in pretraining) & 1.763 & 1.911 & $+0.148$\\
+\quad generated (never in pretraining) & 2.143 & 2.099 & $-0.045$\\
+\quad Ridham115 (never in pretraining) & 2.453 & 2.447 & $-0.006$\\
+\quad carnageiron (never in pretraining) & 1.753 & 1.738 & $-0.015$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.62\linewidth,height=5.2cm,xlabel={Training step (thousands)},ylabel={Held-out bits per character},
+  legend pos=outer north east,legend style={font=\small,draw=none},grid=major,grid style={gray!20},
+  xmin=0,xmax=32,ymin=1.1,ymax=2.45,tick label style={font=\small},label style={font=\small}]
+\addplot[thick,mark=*,mark size=1.4pt,blue!70!black] coordinates {(2,1.51)(6,1.38)(10,1.34)(16,1.30)(22,1.26)(26,1.24)(30.5,1.24)};
+\addplot[thick,mark=square*,mark size=1.4pt,orange!80!black] coordinates {(2,1.69)(6,1.54)(10,1.48)(16,1.43)(22,1.38)(26,1.36)(30.5,1.36)};
+\addplot[thick,mark=triangle*,mark size=1.6pt,green!50!black] coordinates {(2,1.85)(6,1.68)(10,1.61)(16,1.55)(22,1.49)(26,1.47)(30.5,1.46)};
+\addplot[thick,mark=diamond*,mark size=1.6pt,red!70!black] coordinates {(2,2.34)(6,2.21)(10,2.17)(16,2.12)(22,2.08)(26,2.06)(30.5,2.06)};
+\legend{English,Hindi,Hinglish,Holdout SMS}
+\end{axis}
+\end{tikzpicture}
+\caption{The 18.9M sanity model across checkpoints. General text kept improving until the learning rate reached zero; held-out SMS stayed far above seen SMS (1.08), the memorisation signature.}
+\label{fig:bpc}
+\end{figure}
+
+\section{Is the pretrained model already a detector?}\label{sec:bench}
+
+Before fine-tuning we asked the frozen models two ways (Table~\ref{tab:bench}):
+\begin{itemize}
+\item \textbf{Zero-shot:} a message's bits per character is its scam score, with one cut-off chosen on train.
+\item \textbf{Linear probe:} a logistic regression on the mean and last-token hidden states, fitted on the 14,583 training messages.
+\end{itemize}
+A message-length rule is the no-model floor.
+
+\begin{table}[t]
+\centering\small
+\caption{Frozen models on the holdout (dataset v2), 18.9M vs 42.2M. One run each.}
+\label{tab:bench}
+\begin{tabular}{llrrrrr}
+\toprule
+Model & Method & Acc. & Macro F1 & FPR & AUC & R@1\%\\
+\midrule
+Length only & no model & 0.723 & 0.713 & 47.7\% & 0.746 & 0.041\\
+18.9M & zero-shot & 0.665 & 0.622 & 2.4\% & 0.714 & 0.312\\
+42.2M & zero-shot & 0.664 & 0.648 & 14.6\% & 0.740 & 0.267\\
+18.9M & probe & 0.915 & 0.915 & 8.5\% & 0.974 & 0.645\\
+42.2M & probe & 0.917 & 0.917 & 8.4\% & 0.975 & 0.599\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Zero-shot loss is below the length floor on accuracy and F1. Low loss mostly means ``looks like the IMC templates'', and on Ridham115 look-alikes the 18.9M model's loss ranks at chance (AUC 0.51). The frozen probe reaches 0.917 macro F1 but 8.4\% \fa{}, and it cannot separate the two model sizes. The larger model's extra pretraining shows up in language modelling, not in a linear read-out.
+
+\section{Decision fine-tuning}\label{sec:finetune}
+
+\paragraph{Method.} The fine-tune trains the whole pretrained model plus a scam-or-safe head:
+\begin{itemize}
+\item The message is encoded, its hidden states are mean-pooled, and the head scores two options.
+\item Training runs on the 14,583 training messages for 3 epochs, batch 32, learning rate $10^{-4}$ with 6\% warmup, weight decay 0.01 and clipping at 1.0.
+\item The holdout is scored at a fixed 0.5 threshold.
+\item We compared the causal mask the model was pretrained with against a bidirectional mask; the padding-invariance of both is tested.
+\end{itemize}
+
+\begin{table}[t]
+\centering\small
+\caption{Decision fine-tune on the holdout (dataset v2), seed 0, threshold 0.5. S1-A is mmBERT-small fine-tuned for 2 epochs (an epoch count learned on validation in an earlier ablation). Latency: single message, GPU alone.}
+\label{tab:ft}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Model & Macro F1 & FPR & AUC & R@1\% & ECE & p95 & Train\\
+\midrule
+42.2M probe, frozen & 0.917 & 8.4\% & 0.975 & 0.599 & & & \\
+42.2M, causal & 0.976 & 2.2\% & 0.9965 & 0.965 & 0.011 & 3.6\,ms & 7.4\,min\\
+42.2M, bidirectional & 0.976 & 2.6\% & 0.9969 & 0.944 & 0.019 & 3.6\,ms & 7.4\,min\\
+18.9M, causal & 0.976 & 2.3\% & 0.9968 & 0.960 & 0.012 & 2.1\,ms & 3.2\,min\\
+18.9M, bidirectional & 0.977 & 2.9\% & 0.9969 & 0.942 & 0.016 & 2.0\,ms & 3.2\,min\\
+S1-A, mmBERT-small 141M & 0.985 & 1.3\% & 0.998 & 0.971 & 0.013 & 9 to 12\,ms & 16.7\,min\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Fine-tuning closes most of the gap.} Table~\ref{tab:ft} shows the result. Fine-tuning moves the 42.2M model from 0.917 to 0.976 macro F1 and from 8.4\% to 2.2\% \fa{}. At 1\% FPR it catches 96.5\% of scams, against S1-A's 97.1\%. Bidirectional attention brings the same accuracy, more \fa{} and lower recall at 1\% FPR at both sizes. These are single seeds, so we read them as direction only and kept the causal mask.
+
+\paragraph{Size: a tie on F1, a gap on \fa{}.} With three seeds per size (Table~\ref{tab:seeds}), macro F1 barely separates. \Fa{} do separate: every 42.2M seed has fewer \fa{} than every 18.9M seed, overall and on Ridham115 look-alikes. The 18.9M model's worst seed sits exactly on the 3\% gate. Hindi is the exception, with the smaller model slightly ahead. We therefore carry the 42.2M model forward, consistent with ``smallest that passes'': on the measurements we have, the smaller model is at risk of failing the \fa{} gate.
+
+\begin{table}[t]
+\centering\small
+\caption{Three seeds each, causal, dataset v2. Mean $\pm$ s.d. ``Every seed'': all three 42.2M runs beat all three 18.9M runs.}
+\label{tab:seeds}
+\begin{tabular}{lrrl}
+\toprule
+Metric & 42.2M & 18.9M & Separated?\\
+\midrule
+Macro F1 & $0.978\pm0.003$ & $0.976\pm0.000$ & barely\\
+\Fa{}, overall & $2.1\%\pm0.2$ & $2.6\%\pm0.3$ & every seed\\
+Recall at 1\% FPR & $0.963\pm0.003$ & $0.958\pm0.002$ & every seed\\
+\Fa{}, Ridham115 look-alikes & $6.1\%\pm0.5$ & $10.0\%\pm1.9$ & every seed\\
+\Fa{}, Hinglish & $2.6\%\pm0.4$ & $3.5\%\pm0.8$ & mostly\\
+\Fa{}, Hindi & $9.0\%\pm2.0$ & $7.4\%\pm1.5$ & no\\
+Macro F1, novel slice & $0.974\pm0.003$ & $0.970\pm0.000$ & every seed\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Cleaner data, calibration and a teacher.} On dataset v3, legitimate augmented copies no longer receive Cyrillic look-alike letters; 4,228 of 4,352 holdout messages are unchanged. Three seeds each gave:
+\begin{itemize}
+\item \textbf{v3 data:} neutral, $0.978\pm0.002$ macro F1 and $2.28\%\pm0.24$ \fa{}. We kept it because the v2 rows were unrealistic.
+\item \textbf{Distillation} from S1-A with weight 0.5 \citep{hinton2015distilling}: the student matches the teacher's probabilities on half the loss. To keep the teacher honest, S1-A was trained four times, each time leaving out a quarter of train (group-disjoint), and supplies only out-of-fold probabilities (ROC-AUC 0.997). This gave $0.979\pm0.001$ macro F1, recall at 1\% FPR 0.967 (S1-A 0.971) and ECE 0.007 (S1-A 0.013), the steadiest of all variants.
+\item \textbf{Temperature scaling} fitted on 10\% of train, held back by group: the model was about 1.8 times overconfident, and the correction brought ECE from 0.013 to 0.007 in every seed. An ``unsure'' band set to admit at most 1\% \fa{} on that split answered 96\% of messages at 98.6\% accuracy. On the holdout, however, it gave 1.8\% \fa{}, not 1\%. That miss led to \S\ref{sec:goal}.
+\end{itemize}
+
+\section{Meeting a stricter operating point}\label{sec:goal}
+
+The target was 98 to 99\% accuracy with 1 to 1.5\% \fa{}, in at most five training rounds. Every choice was made on training data only. A calibration split's messages are weighted to the holdout's (source, label) mix, reading the holdout's composition but never a prediction on it. Each finished candidate was scored on the holdout once. Table~\ref{tab:rounds} and Figure~\ref{fig:rounds} summarise the rounds.
+
+\begin{table}[t]
+\centering\small
+\caption{Rounds toward the target. All candidates are 42.2M models with continued pretraining and the S1-A teacher, except the first row. Holdout scored once per candidate.}
+\label{tab:rounds}
+\begin{tabular}{l>{\raggedright}p{5.3cm}>{\raggedright}p{2.6cm}rrr}
+\toprule
+Round & Candidate & Cut-off chosen on & Acc. & FPR & Recall\\
+\midrule
+Start & one model, teacher, 3-seed mean & fixed 0.5 & 97.9\% & 2.3\% & 98.0\%\\
+1 & screen only: teacher weight, epochs, learning rate, label cleaning, continued pretraining & & & & \\
+2 & 5-seed ensemble & 10\% calibration split, weighted & 98.0\% & 2.37\% & 98.4\%\\
+3 & 4 cross-fitted folds, 4-model mean & out-of-fold, single models & 97.9\% & 0.72\% & 96.4\%\\
+4 & 4 folds $\times$ 3 seeds, 12-model mean & out-of-fold, 3-model means & \textbf{98.21\%} & \textbf{0.85\%} & 97.2\%\\
+\midrule
+S1-A & mmBERT-small 141M, one model & fixed 0.5 & 98.5\% & 1.3\% & 98.3\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.58\linewidth,height=5.2cm,xlabel={\Fa{} on holdout (\%)},ylabel={Holdout accuracy (\%)},
+  xmin=0.4,xmax=2.7,ymin=97.6,ymax=98.8,grid=major,grid style={gray!20},tick label style={font=\small},label style={font=\small},
+  nodes near coords,point meta=explicit symbolic,every node near coord/.style={font=\scriptsize,anchor=south west}]
+\fill[green!12] (axis cs:1.0,98.0) rectangle (axis cs:1.5,98.8);
+\addplot[only marks,mark=*,blue!70!black,mark size=2pt] coordinates {(2.37,98.0)[R2] (0.72,97.9)[R3] (0.85,98.21)[R4]};
+\addplot[only marks,mark=*,blue!70!black,mark size=2pt,every node near coord/.style={font=\scriptsize,anchor=north east}] coordinates {(2.3,97.9)[start]};
+\addplot[only marks,mark=square*,gray,mark size=2pt] coordinates {(1.3,98.5)[S1-A]};
+\end{axis}
+\end{tikzpicture}
+\caption{Holdout accuracy against \fa{} by round. The shaded box is the target. Round 4 lands just left of the box, with fewer \fa{} than the target required.}
+\label{fig:rounds}
+\end{figure}
+
+\paragraph{Round 1: screening on a calibration split.} Two seeds per configuration. The best had the lowest and steadiest log loss on the calibration split (0.040 and 0.041, against 0.081 and 0.060 without a teacher). It first ran 2M tokens of continued language modelling on the 13,011 unlabelled training messages, excluding calibration and holdout text, and then fine-tuned with the teacher at weight 0.5. A heavier teacher, a higher learning rate, five epochs, or dropping the 183 messages whose teacher probability disagreed most with their label did not help. Continued pretraining has a cost the post-training check flagged. General text got worse (English 1.15 to 1.40 bits per character, Hindi 1.24 to 1.54), while unseen SMS improved from 2.10 to 1.51. That trade is acceptable for a classifier but not for a general language model.
+
+\paragraph{Round 2: the cut-off, not the model, missed.} Five seeds were averaged, with the cut-off chosen where the weighted calibration split read 1.23\% \fa{}. On the holdout this gave 2.37\% \fa{} (95\% interval 1.82 to 3.09). We then looked at the holdout once more, as a diagnostic that was not used for any choice. At 1.16\% \fa{} this ensemble would have scored 98.3\% accuracy: its ranking already met the target. The calibration split was simply too small at the hard end. It held 26 legitimate template messages (0 flagged; holdout 7 of 51) and 64 Ridham115 messages (3 flagged; holdout 21 of 213). 51 of the 53 holdout \fa{} were synthetic messages.
+
+\paragraph{Round 3: out-of-fold scores for all of train.} We split train into 4 group-disjoint folds. For each fold, continued pretraining and the teacher fine-tune ran on the other three, and the model scored the left-out fold. Every training message thereby gets an out-of-fold score, giving 14,583 messages, not 1,572, to set the cut-off on. The cut-off giving 1.23\% weighted \fa{} for single fold models was 0.75. The 4-model mean at 0.75 gave 0.72\% \fa{} but only 96.4\% recall. A mean of four models is less extreme than any one of them, so at a cut-off chosen for single models it raises fewer alarms and catches fewer scams.
+
+\paragraph{Round 4: match the ensemble size.} We added two seeds per fold, so each training message's out-of-fold score is a mean of three models, the same as each fold's share of the final 12-model candidate. The cut-off chosen there was 0.678 (1.24\% weighted \fa{}). The candidate scored, once, 98.21\% accuracy (95\% interval 97.77 to 98.56), 0.85\% \fa{} (19 of 2,235; interval 0.54 to 1.32), 97.2\% recall (59 of 2,117 scams missed) and ROC-AUC 0.9974. We did not run round 5.
+
+\paragraph{Slices.} Table~\ref{tab:slices} breaks down the round-4 candidate. Hindi and Ridham115 look-alikes still have the most \fa{}, with wide intervals.
+
+\begin{table}[t]
+\centering\small
+\caption{Round-4 candidate by slice, at cut-off 0.678. Intervals are 95\% Wilson.}
+\label{tab:slices}
+\begin{tabular}{lrll}
+\toprule
+Slice & $n$ & \Fa{} & Recall\\
+\midrule
+English & 3,328 & 0.5\% & 97.1\%\\
+Hindi & 351 & 3.8\% (4 of 104; 1.5 to 9.5) & 97.6\%\\
+Hinglish & 531 & 2.2\% & 98.7\%\\
+Ridham115 look-alikes & 444 & 4.2\% (9 of 213; 2.2 to 7.8) & 94.4\%\\
+Our templates & 91 & 0\% & 100\%\\
+Novel (no near-copy in train) & 3,694 & 0.9\% & 96.2\%\\
+IMC later campaigns & 89 & & 98.9\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{How to read round 4.}
+\begin{itemize}
+\item \textbf{It is not a size result.} Twelve 42.2M models hold 506M parameters, more than S1-A's 141M. Run one after another they would take about 43\,ms per message. That is an estimate from 12 $\times$ 3.6\,ms, not a measurement: inside the 50\,ms gate, with little room. The single-model results in \S\ref{sec:finetune} are the small-model claim.
+\item \textbf{The comparison with S1-A is unequal.} S1-A was scored at 0.5 and was not given the same threshold treatment, so we do not claim the ensemble beats it.
+\item \textbf{The holdout was looked at four times.} It was scored once per round, plus the round-2 diagnostic. Every choice was made on train, but repeated looks still add optimism \citep{cawley2010overfitting}.
+\item \textbf{The teacher leaks a little.} In cross-fitting, the teacher's probabilities for messages outside fold $k$ come from S1-A models that were trained with fold $k$'s labels. The student for fold $k$ therefore sees a faint trace of those labels, which makes its out-of-fold scores slightly optimistic. This pushes the chosen cut-off towards fewer \fa{}, the direction we observed.
+\end{itemize}
+
+\section{Track A: question-in-input decision heads}\label{sec:trackA}
+
+ScamLens was designed to answer a fixed registry of 20 questions (4 multiple choice, 13 yes/no, 3 graded), not only ``scam or safe''. On mmBERT-small we built Narrow-Decision-Model-style heads \citep{ndm2026}: message, questions and options packed into one sequence under a tree attention mask. The structural guarantees held. Reversing option order moved $P(\text{scam})$ by at most $6\times10^{-6}$, and adding other questions moved it by exactly 0. All four questions ran in one pass at 11.6\,ms p95.
+
+Accuracy did not follow. With three seeds at one epoch, the heads ranked scams worse than a plain classifier: AUC 0.993 against 0.997, and recall at 1\% FPR 0.891 against 0.955, with the largest gaps in Hindi and on look-alikes. Dropping the extra questions changed nothing (AUC 0.993, single seed), so the extra questions are not what costs accuracy. A second epoch narrowed the gap (0.934), but the plain classifier also improved with it (0.971). Unseen wordings transferred partly: held-out verdict wording reached F1 0.870, held-out category wording only 34\% accuracy, rising to 77\% with five wordings per question in training. Our conclusion for this budget is that the plain classifier is the stronger verdict model and the right teacher. The decision-head design must still earn its place on accuracy.
+
+\section{Compute and reproducibility}\label{sec:compute}
+
+\paragraph{The run ledger.} Every training, evaluation, data and generation session appended a record to a run ledger. The record holds:
+\begin{itemize}
+\item the command, configuration, seed and dataset version;
+\item git commits of both repositories, plus a hash of uncommitted changes;
+\item the machine and package versions (MLX 0.32.5, PyTorch 2.15, Python 3.12, macOS 26.6.2);
+\item wall time per phase, and peak memory from the macOS footprint, total and GPU share;
+\item any other training jobs running at the same time.
+\end{itemize}
+Sessions from before the ledger existed were backfilled and marked so, with unmeasured fields left null.
+
+\paragraph{Totals.} The 134 sessions took about 33.7 hours of wall time (Table~\ref{tab:compute}), on one M4 Pro (14 CPU cores, 64\,GB unified memory). The whole project fits in less than two days of one machine; the 42.2M pretrain is over half of it.
+
+\begin{table}[t]
+\centering\small
+\caption{Compute by kind of session, from the ledger. Peak is the largest macOS footprint observed for that kind.}
+\label{tab:compute}
+\begin{tabular}{lrrr}
+\toprule
+Kind & Sessions & Wall time & Peak memory\\
+\midrule
+Zorp pretraining (incl. smoke, sanity, continued) & 9 & 23.8\,h & 34.8\,GB\\
+Zorp decision fine-tunes & 45 & 4.8\,h & 12.0\,GB\\
+mmBERT decision heads (Track A) & 11 & 3.0\,h & 25.6\,GB\\
+mmBERT plain classifier, incl. 4 teacher folds & 12 & 1.1\,h & 27.6\,GB\\
+Corpus builds & 3 & 0.7\,h & \\
+Evaluations, probes, rescoring, candidate scoring & 42 & 0.3\,h & 5.7\,GB\\
+Tokenizer, n-gram, data build, calibration, generation & 12 & $<0.1$\,h & \\
+\midrule
+Total & 134 & 33.7\,h & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Availability.} The framework changes (resume, token cache, memory cap, features, decision fine-tune, distillation and continued pretraining) are in the Zorp RL Studio repository, \url{https://github.com/aviskaar/zorp}, on the branch \texttt{scamlens/zorp-train-fixes}. The ScamLens code (data pipeline, benchmark builder, evaluation and the round-4 procedure) is available from the authors on request. The 42.2M checkpoints (the pretrained base, the three fine-tuned seeds and the twelve ensemble members) are released under the MIT licence at \url{https://huggingface.co/aviskaar-lab/scamlens-system-one-42m}, with the tokenizer and a self-contained MLX loader that reproduces our holdout predictions. BharatScamBench will be released once the human review of its holdout labels is complete, with each source under its own licence.
+
+\section{What this means for practitioners}\label{sec:industry}
+
+\paragraph{Problem level.} This work is mostly infrastructure: a recipe, a measurement protocol, a list of failure modes and a cost record. It supports one narrow decision on validation data. A team that needs commercially licensable weights can pretrain its own small model on one desktop machine in under a day. Fine-tuned, that model comes within about 0.7 macro-F1 points and 0.8 points of \fa{} of a borrowed 141M encoder, at a third of the latency.
+
+\paragraph{Who benefits.}
+\begin{itemize}
+\item Indian banks, payment apps and telecom operators that want on-device or in-perimeter screening of messages.
+\item Consumer-safety apps that cannot send message text to a third-party service.
+\item Small teams with Apple Silicon and no GPU cluster.
+\end{itemize}
+For all of them, the cost of a full pretraining attempt is measured here: 18 hours and under 35\,GB of memory.
+
+\paragraph{Risks this reduces.}
+\begin{itemize}
+\item \textbf{Shortcuts.} A filter can score 0.987 macro F1 while flagging 71\% of real bank alerts. Only a slice of look-alike legitimate messages exposes it.
+\item \textbf{Operating point.} A cut-off fitted on a small calibration split can miss a 1\% \fa{} target by a factor of two, even when the model's ranking is good enough.
+\item \textbf{Silent framework defects.} A trainer with no position encoding still produces a smoothly falling loss.
+\end{itemize}
+
+\paragraph{Action items.}
+\begin{enumerate}
+\item Collect real legitimate transactional messages (bank alerts, bills, delivery OTPs) in every language you serve, and test on them before anything else. Our Hindi \fa{} trace back to having none.
+\item Report \fa{} per language and on look-alike legitimate messages, not only overall; gate on them.
+\item Choose the operating cut-off on out-of-fold scores over all of train, with the same ensemble size you will deploy, weighted to the deployment mix. Do not choose it on a small calibration split.
+\item Read the training loop before a long run, and add self-checks that fail without position information, without exact resume, and without a memory cap.
+\item Distil from a stronger out-of-fold teacher when licensing allows: in our runs it brought ECE from 0.013 to 0.007 and the steadiest seeds.
+\item Measure latency with the accelerator to itself; shared-GPU latency here was six to eight times higher.
+\end{enumerate}
+
+\section{Limitations}
+
+\begin{itemize}
+\item \textbf{No human-reviewed labels.} Every reported number uses labels from source datasets or fixed in code. Spot checks found likely label errors in the real data: an IMC ``scam'' reads like a genuine withdrawal receipt, and a carnageiron ``legitimate'' message reads like a stock-tip scam opener. The out-of-fold teacher disagrees with the dataset label on 283 of 14,583 training messages. A first blind pass by two reviewers over 100 holdout messages, stratified from a 500-message pool, is complete. The reviewers agreed with 45 of 46 dataset scams that they could judge, but marked 17 of 36 dataset-legitimate messages as unsafe, several of them plainly benign, so the pass mixes label errors with reviewer caution. We therefore do not score models against it; adjudicating the disputed and unsure items is the next round, after which the result will estimate label noise per stratum. The selection gates await a human-labelled test set of real messages.
+\item \textbf{Synthetic Hindi and Hinglish.} No real legitimate Hindi message exists in our data, and Hindi \fa{} rest on 104 legitimate holdout messages. The legitimate real data is mostly chat, not transactional SMS.
+\item \textbf{No sender and no domains.} No dataset records the sender header, and URLs are fully masked, so two of the strongest real-world signals are absent.
+\item \textbf{Selection on the holdout.} Round 4 is the fourth candidate scored on the same holdout, after one extra diagnostic look; we report it as indicative.
+\item \textbf{Single seeds} for the attention ablation and the Track A head experiments.
+\item \textbf{Licences.} The fine-tune used all training sources, including Ridham115, carnageiron and generated rows, whose licence checks for an MIT-released fine-tuned model are pending. The pretraining corpus used only cleared sources.
+\item \textbf{Latency} of the 12-model ensemble is estimated, not measured.
+\end{itemize}
+
+\section{Conclusion}
+
+A 42.2M-parameter model, tokenized, pretrained and fine-tuned from scratch on one desktop Mac in under a day of compute, comes within 0.7 macro-F1 points of a 141M multilingual encoder pretrained on about 3,000 times as many tokens. It does so on a holdout built to punish the obvious shortcut, at 3.6\,ms per message. The larger of our two sizes earns its place through fewer \fa{}, not a higher F1. A stricter operating point was reached by changing where the cut-off was chosen, not the model. The work that mattered most was measurement: slices that expose shortcuts, a check after every run, a ledger of every session, and reading the trainer before trusting it. The decisive remaining step is a human-labelled test set of real Indian messages.
+
+\section*{Use of AI tools}
+The engineering, experiments and the first draft of this paper were carried out with an AI coding agent (Claude Code, Claude Opus 5.5) working under the authors' direction. The authors set the goals and approved the decisions and the rules in \S\ref{sec:setup}, and they are responsible for the content. Generated training messages were written by Claude Opus 5.5 with labels fixed in code, as described in \S\ref{sec:setup}.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}
