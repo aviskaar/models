@@ -125,3 +125,7 @@ docs/
 Large artifacts are kept out of git:
 - **Aviskaar:** corpora (`ch08_kimi_k27_mini/data/*.txt`) are hundreds of MB and can be rebuilt with `fetch_corpus.py`. Checkpoints (`ch08_kimi_k27_mini/checkpoints/*.pt`) are several GB each, beyond GitHub's 100MB file limit.
 - **ScamLens:** datasets, checkpoints and run outputs live outside the repo. The released weights are on [Hugging Face](https://huggingface.co/aviskaar-lab/scamlens-system-one-42m).
+
+## License
+
+MIT, see [`LICENSE`](LICENSE). This covers the code and documents in this repository. The ScamLens model weights on Hugging Face are also MIT; each third-party dataset keeps its own licence.
