@@ -29,12 +29,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scamlens.paths import data_root, reports_dir, runs_dir
+from scamlens.paths import configured_root, data_root, reports_dir, runs_dir
 from scamlens.runlog import RunLog, append, git_state, machine
 
 ZORP_PY = Path.home() / ".zorp" / "training-env" / "bin" / "python"
 ZORP_TRAIN = Path(__file__).resolve().parents[3].parent / "zorp" / "zorp-train" / "python"
-DEFAULT_CHECK_DATA = data_root() / "pretrain" / "eval-v1" / "heldout.jsonl"
+DEFAULT_CHECK_DATA = configured_root() / "pretrain" / "eval-v1" / "heldout.jsonl"
 CHECK_TOLERANCE_BPC = 0.01
 
 
@@ -244,7 +244,7 @@ def main(argv=None) -> int:
     c = sub.add_parser("check")
     c.add_argument("checkpoint", type=Path)
     c.add_argument("--data", type=Path, default=DEFAULT_CHECK_DATA)
-    c.add_argument("--tokenizer-dir", type=Path, default=Path("/Volumes/SATECHI/scamlens/pretrain/tokenizer-v0"))
+    c.add_argument("--tokenizer-dir", type=Path, default=(configured_root() / "pretrain/tokenizer-v0"))
     t = sub.add_parser("tokenizer")
     t.add_argument("--corpus", type=Path, required=True)
     t.add_argument("--out", type=Path, required=True)
@@ -261,7 +261,7 @@ def main(argv=None) -> int:
     e.add_argument("checkpoint", type=Path)
     e.add_argument("--data", type=Path, required=True)
     e.add_argument("--out", type=Path, required=True)
-    e.add_argument("--tokenizer-dir", type=Path, default=Path("/Volumes/SATECHI/scamlens/pretrain/tokenizer-v0"))
+    e.add_argument("--tokenizer-dir", type=Path, default=(configured_root() / "pretrain/tokenizer-v0"))
     e.add_argument("--group-by", action="append", default=[])
     args = ap.parse_args(argv)
     if args.cmd == "eval":

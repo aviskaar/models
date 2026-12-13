@@ -4,7 +4,7 @@
 # pkg/llms_from_scratch/kimi_k27_mini.py (~4-7B total params, ~1-1.5B
 # active). Unlike KIMI-K2.7-PLAN.md's full-scale training script (which
 # assumes a multi-node cluster), this is meant to run on a single GPU or a
-# single multi-GPU node. See KIMI-K2.7-MINI-PLAN.md Phase 4 for design notes.
+# single multi-GPU node. See docs/aviskaar/KIMI-K2.7-MINI-PLAN.md Phase 4 for design notes.
 #
 # By default this trains on the tiny "the-verdict" demo text used elsewhere
 # in this repo (ch05) purely as an end-to-end smoke test of the
@@ -230,7 +230,7 @@ def train(args):
         _save_checkpoint(args.save_path, model, optimizer, cfg, global_step, tokens_seen)
         print(f"Saved final checkpoint to {args.save_path}")
 
-    # Grep-able summary block, consumed by the autoresearch experiment loop (see AUTORESEARCH.md).
+    # Grep-able summary block, consumed by the autoresearch experiment loop (see docs/AUTORESEARCH.md).
     final_val_loss = evaluate(model, val_loader, device)
     training_seconds = time.time() - t0
     total_seconds = time.time() - t_process_start
@@ -275,7 +275,7 @@ def parse_args():
     p.add_argument("--batch-size", type=int, default=8)
     p.add_argument("--num-epochs", type=int, default=1)
     p.add_argument("--max-steps", type=int, default=None, help="Stop after N optimizer steps (overrides num-epochs if set)")
-    p.add_argument("--time-budget", type=float, default=None, help="Stop after N wall-clock seconds of training, cycling the dataset as needed (overrides --max-steps/--num-epochs). Used by the autoresearch workflow, see AUTORESEARCH.md")
+    p.add_argument("--time-budget", type=float, default=None, help="Stop after N wall-clock seconds of training, cycling the dataset as needed (overrides --max-steps/--num-epochs). Used by the autoresearch workflow, see docs/AUTORESEARCH.md")
     p.add_argument("--max-lr", type=float, default=3e-4)
     p.add_argument("--warmup-ratio", type=float, default=0.02)
     p.add_argument("--weight-decay", type=float, default=0.1)

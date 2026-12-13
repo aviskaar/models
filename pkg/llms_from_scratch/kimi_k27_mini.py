@@ -6,7 +6,7 @@
 # scaled down to a 4-7B parameter budget trainable from scratch on rented
 # or single-node hardware, rather than a 230B-param cluster-only model.
 #
-# See KIMI-K2.7-SPEC.md / KIMI-K2.7-MINI-SPEC.md / KIMI-K2.7-MINI-PLAN.md
+# See docs/aviskaar/KIMI-K2.7-SPEC.md / docs/aviskaar/KIMI-K2.7-MINI-SPEC.md / docs/aviskaar/KIMI-K2.7-MINI-PLAN.md
 # in the repo root for the full design rationale. This module intentionally
 # mirrors the code shape of qwen3.py / llama3.py in this package.
 

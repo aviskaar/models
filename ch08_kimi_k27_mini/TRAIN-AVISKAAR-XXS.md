@@ -5,7 +5,7 @@ train in seconds per step on a laptop CPU or any consumer GPU. This is the "does
 model: use it to sanity-check the training loop, try a real corpus, or debug changes before
 touching a bigger (and slower/costlier) preset.
 
-See `KIMI-K2.7-MINI-SPEC.md` for the architecture and `AVISKAAR-MODELS-BROCHURE.md` for the
+See `docs/aviskaar/KIMI-K2.7-MINI-SPEC.md` for the architecture and `docs/aviskaar/AVISKAAR-MODELS-BROCHURE.md` for the
 project's full rationale.
 
 ---
@@ -65,7 +65,7 @@ longer than on MPS/CUDA but still comfortably under a couple of minutes.
 
 ## 3. Get a real training corpus
 
-`bigcode/the-stack-smol` — the dataset referenced in `AVISKAAR-MODELS-BROCHURE.md` — is **gated** on
+`bigcode/the-stack-smol` — the dataset referenced in `docs/aviskaar/AVISKAAR-MODELS-BROCHURE.md` — is **gated** on
 Hugging Face: it requires logging in and accepting terms interactively, which can't be scripted on
 someone else's behalf. `data/fetch_corpus.py` pulls from the same BigCode/CodeParrot lineage instead,
 via **`codeparrot/codeparrot-clean-valid`**, which is publicly accessible and carries the same
@@ -90,7 +90,7 @@ tokenizer) — real, filtered, deduplicated Python source, not synthetic placeho
 or down with `--target-mb` as needed; the corpus scales linearly with wall-clock fetch time.
 
 **Honest scope**: this is a genuine step up from the smoke-test placeholder, but still a small,
-Python-only slice — nowhere near the 18.6B+ tokens `KIMI-K2.7-MINI-COST-ESTIMATE.md` scopes for a
+Python-only slice — nowhere near the 18.6B+ tokens `docs/aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md` scopes for a
 "Chinchilla-optimal" run at any Aviskaar size. Treat it as "a real corpus for a real if modest run,"
 not the final training-data plan.
 
@@ -122,7 +122,7 @@ checkpoints/aviskaar_xxs_real.pt`.
 
 Notes:
 - The tokenizer is still GPT-2's (via `tiktoken`) as a placeholder — see
-  `KIMI-K2.7-MINI-COST-ESTIMATE.md` §"Where the Training Data Comes From" for why a real run should
+  `docs/aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md` §"Where the Training Data Comes From" for why a real run should
   eventually train a code-aware 32K-vocab tokenizer instead.
 - `--save-every 100` writes an intermediate checkpoint regularly, not just at the end — important
   for anything that runs longer than a couple of minutes.
@@ -157,5 +157,5 @@ schedule continues from where it left off instead of restarting.
 
 `MoEFeedForward` currently loops over experts in Python rather than batching the dispatch. This is
 fine at Aviskaar-XXS's tiny scale for short runs, but is the main throughput bottleneck for longer
-training — see `KIMI-K2.7-MINI-COST-ESTIMATE.md` §2.2 for measured numbers on Apple Silicon
+training — see `docs/aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md` §2.2 for measured numbers on Apple Silicon
 (~24 tokens/second on the larger Aviskaar-XS preset) before planning a long run.

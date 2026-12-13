@@ -36,11 +36,11 @@ import numpy as np
 from scamlens.eval.data import load, standard_slices, write_report
 from scamlens.eval.metrics import sliced_report
 from scamlens.eval.rescore import recall_at_fpr
-from scamlens.paths import reports_dir
+from scamlens.paths import configured_root, reports_dir
 from scamlens.pretrain.zorp_run import ZORP_PY, ZORP_TRAIN
 from scamlens.runlog import RunLog
 
-TOKENIZER = Path("/Volumes/SATECHI/scamlens/pretrain/tokenizer-v0")
+TOKENIZER = (configured_root() / "pretrain/tokenizer-v0")
 
 
 def _jsonl(path: Path, texts: list[str]) -> None:

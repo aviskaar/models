@@ -1,6 +1,6 @@
 """Materialize a small real, permissively-licensed Python corpus for Aviskaar training.
 
-`bigcode/the-stack-smol` (referenced in AVISKAAR-MODELS-BROCHURE.md) is gated on Hugging Face and
+`bigcode/the-stack-smol` (referenced in docs/aviskaar/AVISKAAR-MODELS-BROCHURE.md) is gated on Hugging Face and
 requires accepting terms interactively, so this pulls from the same BigCode/CodeParrot lineage via
 `codeparrot/codeparrot-clean-valid`, which is publicly accessible and carries the same
 license/dedup metadata.

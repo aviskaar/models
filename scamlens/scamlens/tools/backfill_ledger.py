@@ -18,7 +18,7 @@ import os
 import time
 from pathlib import Path
 
-from scamlens.paths import reports_dir, runs_dir
+from scamlens.paths import configured_root, reports_dir, runs_dir
 from scamlens.runlog import append, machine
 
 UNMEASURED = "not measured: run predates the run ledger and the memory sampler"
@@ -91,7 +91,7 @@ def from_reports() -> list[dict]:
 def from_notes() -> list[dict]:
     """Sessions that wrote no report, with the timings and costs recorded when they ran."""
     t = lambda s: time.mktime(time.strptime(s, "%Y-%m-%d %H:%M:%S"))  # noqa: E731
-    pre = Path("/Volumes/SATECHI/scamlens/pretrain")
+    pre = (configured_root() / "pretrain")
     rows = [
         ("pretrain-corpus", "tok-v0", t("2026-11-30 21:51:00"), {"build": 119},
          json.loads((pre / "tok-v0" / "stats.json").read_text()) | {"process_exit": "hung, killed 1 Dec (fixed)"}),
