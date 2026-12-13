@@ -1,0 +1,9 @@
+# Datasets and checkpoints belong on the external SSD, not in git (specs/architecture.md section 9.4).
+# The pilot JSONL is also kept out until its privacy review is complete.
+benchmark/pilot/*.jsonl
+benchmark/data/
+checkpoints/
+*.safetensors
+*.pt
+experiments/**/runs/
+reports/**/*.png
