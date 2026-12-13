@@ -1,5 +1,11 @@
 # ScamLens System One
 
+> **Released:** a 42.2M-parameter scam-message classifier for English, Hindi and Hinglish, pretrained from scratch on one Mac. Macro F1 0.978 ± 0.003, 2.1% false alarms, 3.6 ms p95.
+>
+> - **Model and loader:** [huggingface.co/aviskaar-lab/scamlens-system-one-42m](https://huggingface.co/aviskaar-lab/scamlens-system-one-42m)
+> - **Paper:** source in [`paper/`](paper/), in arXiv moderation
+> - **Training framework:** [Zorp RL Studio](https://github.com/aviskaar/zorp), changes in [aviskaar/zorp#383](https://github.com/aviskaar/zorp/pull/383)
+
 A compact decision model for spotting digital fraud in Indian messaging (English and Hindi first). It
 answers three kinds of question over one shared representation of the input:
 
