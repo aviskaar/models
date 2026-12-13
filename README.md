@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/aviskaar-models-logo.svg" alt="Aviskaar Models logo" width="112">
+<img src="docs/assets/aviskaar-logo.svg" alt="Aviskaar logo" width="112">
 
 # Aviskaar Models
 
@@ -17,7 +17,7 @@ and released with the code, the paper and the full compute ledger behind it.
 
 <br/>
 
-[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-0666ff?style=flat-square)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/aviskaar/models?style=flat-square&logo=github)](https://github.com/aviskaar/models/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/aviskaar/models?style=flat-square)](https://github.com/aviskaar/models/commits/main)
 [![Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Hugging%20Face-ScamLens%2042M-ffcc4d?style=flat-square)](https://huggingface.co/aviskaar-lab/scamlens-system-one-42m)
@@ -25,8 +25,8 @@ and released with the code, the paper and the full compute ledger behind it.
 [![Python](https://img.shields.io/badge/python-3.12-3776ab?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
 [![MLX](https://img.shields.io/badge/MLX-Apple%20Silicon-000000?style=flat-square&logo=apple)](https://github.com/ml-explore/mlx)
 [![PyTorch](https://img.shields.io/badge/PyTorch-Aviskaar-ee4c2c?style=flat-square&logo=pytorch&logoColor=white)](https://pytorch.org)
-[![Built with Zorp](https://img.shields.io/badge/built%20with-Zorp%20RL%20Studio-6a4ce2?style=flat-square)](https://github.com/aviskaar/zorp)
-[![Part of Aviskaar](https://img.shields.io/badge/part%20of-Aviskaar-6f42c1?style=flat-square)](https://github.com/aviskaar)
+[![Built with Zorp](https://img.shields.io/badge/built%20with-Zorp%20RL%20Studio-0666ff?style=flat-square)](https://github.com/aviskaar/zorp)
+[![Part of Aviskaar](https://img.shields.io/badge/part%20of-Aviskaar-0666ff?style=flat-square)](https://github.com/aviskaar)
 
 **[Download ScamLens on Hugging Face](https://huggingface.co/aviskaar-lab/scamlens-system-one-42m)** · [Paper source](scamlens/paper/) · [Design docs](scamlens/docs/) · [Zorp RL Studio](https://github.com/aviskaar/zorp) · [Contact](../../issues)
 
