@@ -14,6 +14,17 @@ architecture spec, cost/hardware analysis, and verified training results live in
 under `docs/aviskaar/` — read `docs/aviskaar/AVISKAAR-MODELS-BROCHURE.md` and `docs/aviskaar/KIMI-K2.7-MINI-SPEC.md` before making
 architectural changes.
 
+## On-device export (`pkg/zorp_arch`)
+
+`pkg/zorp_arch` is the PyTorch reference of the Qwen-style decoder and mean-pool classifier that
+ScamLens uses (parameter names match `scamlens_mlx.py`, so MLX safetensors load with
+`strict=True`), plus ONNX export and `python -m zorp_arch.package`, which builds an unsigned
+candidate package and refuses to write a manifest if the ONNX graph drifts from the reference.
+Training stays in MLX. Signing, verification and the apps live in `aviskaar/zorp`
+(`zorp-model-pkg`, `zorp-runtime`, `zorp-core`) and `aviskaar/zorp-apps`; the design is ADR 0154 in
+`aviskaar/zorp`. Run `PYTHONPATH=pkg pytest pkg/zorp_arch/tests`. `scamlens/golden/golden_v1.json`
+is the label-independent parity set; its SHA-256 goes in every manifest.
+
 ## Commands
 
 ```bash
