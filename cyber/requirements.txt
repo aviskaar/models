@@ -1,0 +1,2 @@
+# The trainer's build of mlx-lm: the one with Qwen4 support (ml-explore/mlx-lm PR 2140).
+mlx-lm @ git+https://github.com/ml-explore/mlx-lm.git@27402086c3bb87b3cdcf0a1a88ea14c33b017854
