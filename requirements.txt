@@ -5,3 +5,7 @@ numpy
 pytest>=8.3.5
 datasets
 huggingface_hub
+safetensors
+onnx
+onnxruntime
+onnxscript
