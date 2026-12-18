@@ -21,7 +21,7 @@ ScamLens uses (parameter names match `scamlens_mlx.py`, so MLX safetensors load 
 `strict=True`), plus ONNX export and `python -m zorp_arch.package`, which builds an unsigned
 candidate package and refuses to write a manifest if the ONNX graph drifts from the reference.
 Training stays in MLX. Signing, verification and the apps live in `aviskaar/zorp`
-(`zorp-model-pkg`, `zorp-runtime`, `zorp-core`) and `aviskaar/zorp-apps`; the design is ADR 0154 in
+(`zorp-model-pkg`, `zorp-runtime`, `zorp-core`) and `aviskaar/zorp-apps`; the design is ADR 0155 in
 `aviskaar/zorp`. Run `PYTHONPATH=pkg pytest pkg/zorp_arch/tests`. `scamlens/golden/golden_v1.json`
 is the label-independent parity set; its SHA-256 goes in every manifest.
 
