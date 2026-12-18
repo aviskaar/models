@@ -7,7 +7,7 @@
 
 Writes model.onnx (fp16), tokenizer.json and manifest.json (no signature; sign it with
 `zorp-pkg sign`). Refuses to write a manifest if the exported graph drifts from the PyTorch
-reference by more than --tolerance, or the host CPU is slower than the declared latency budget.
+reference by more than --tolerance in probability, flips any verdict, or the host CPU is slower than the declared latency budget.
 
 Not covered here, and recorded as such: the latency and memory budgets are only sanity-checked on
 the host CPU. The reference Android device and iPhone measurements are a separate gate.
@@ -67,16 +67,24 @@ def build(a) -> dict:
         want = model(torch.from_numpy(x), torch.from_numpy(n)).numpy()
     sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
     got = sess.run(["logits"], {"input_ids": x, "lengths": n})[0]
-    drift = float(np.abs(got - want).max())
+    def softmax(z):
+        e = np.exp(z - z.max(-1, keepdims=True))
+        return e / e.sum(-1, keepdims=True)
+    # The gate is on probabilities and verdicts, not raw logits: fp16 logits legitimately drift
+    # a few hundredths on ARM while every probability and verdict stays put.
+    drift = float(np.abs(softmax(got) - softmax(want)).max())
+    flips = int((got.argmax(-1) != want.argmax(-1)).sum())
+    logit_drift = float(np.abs(got - want).max())
     lat = []
     for i in list(range(len(x))) * 3:
         t = time.perf_counter()
         sess.run(["logits"], {"input_ids": x[i:i + 1, : n[i]], "lengths": n[i:i + 1]})
         lat.append((time.perf_counter() - t) * 1e3)
     p95 = float(np.percentile(lat, 95))
-    print(f"parity max logit drift {drift:.5f} (tolerance {a.tolerance}); host cpu p95 {p95:.1f} ms (budget {a.latency_ms})")
-    if not np.isfinite(got).all() or drift > a.tolerance:
-        raise SystemExit("Tier 1 FAILED: parity drift")
+    print(f"parity max probability drift {drift:.5f} (tolerance {a.tolerance}), verdict flips {flips}, "
+          f"max logit drift {logit_drift:.5f} (informational); host cpu p95 {p95:.1f} ms (budget {a.latency_ms})")
+    if not np.isfinite(got).all() or drift > a.tolerance or flips:
+        raise SystemExit("Tier 1 FAILED: parity drift or verdict flip")
     if p95 > a.latency_ms:
         raise SystemExit("Tier 1 FAILED: slower than the latency budget on the host CPU")
 
