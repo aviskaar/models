@@ -3,7 +3,7 @@
     python -m zorp_arch.package <model_dir> <tokenizer.json> <golden.json> <out_dir> \\
         --id scamlens-system-one --version 1.0.0 --capability "Scam detection" \\
         --url https://models.example/scamlens --url https://huggingface.co/org/repo/resolve/main \\
-        --latency-ms 50 --memory-mb 300
+        --latency-ms 100 --memory-mb 300
 
 Writes model.onnx (fp16), tokenizer.json and manifest.json (no signature; sign it with
 `zorp-pkg sign`). Refuses to write a manifest if the exported graph drifts from the PyTorch
