@@ -1,4 +1,4 @@
-# Vulnerability-patching model
+# Kavach: vulnerability-patching model
 
 Design and plan: `docs/superpowers/`. Results so far: `RUNS.md`. Where benchmarks run: `RUNNERS.md`.
 
@@ -7,7 +7,6 @@ Design and plan: `docs/superpowers/`. Results so far: `RUNS.md`. Where benchmark
 ```sh
 brew install uv                      # once
 git clone https://github.com/aviskaar/models && cd models
-git checkout cyber-patch-model       # until the PR is merged
 sh cyber/gate_train.sh /Volumes/<ssd>/cyber-data
 ```
 
