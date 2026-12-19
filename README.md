@@ -10,10 +10,11 @@
 
 Each model here is pretrained from scratch on a single machine, measured honestly,
 and released with the code, the paper and the full compute ledger behind it.
+The one exception to from-scratch is the [cyber model](#cyber-model), which fine-tunes an open base model.
 
 *Own the weights. Own the recipe.*
 
-**2 model projects** · **1 released model on Hugging Face** · **119 tests** · **MIT licensed, end to end**
+**3 model projects** · **1 released model on Hugging Face** · **119 tests** · **MIT licensed, end to end**
 
 <br/>
 
@@ -45,11 +46,15 @@ and released with the code, the paper and the full compute ledger behind it.
 > pretrained from scratch in 18 hours on one Mac mini. [Weights](https://huggingface.co/aviskaar-lab/scamlens-system-one-42m) ·
 > [Code](scamlens/) · [Paper](scamlens/paper/)
 
+> **In progress: we are working on a cyber model** that fixes security vulnerabilities and runs locally.
+> [Details](#cyber-model)
+
 ## Contents
 
 [The models](#the-models) ·
 [ScamLens System One](#scamlens-system-one) ·
 [Aviskaar](#aviskaar) ·
+[Cyber model](#cyber-model) ·
 [Why small and from scratch](#why-small-and-from-scratch) ·
 [Quick start](#quick-start) ·
 [Repository layout](#repository-layout) ·
@@ -66,6 +71,7 @@ and released with the code, the paper and the full compute ledger behind it.
 |---|---|---|---|---|---|
 | **ScamLens System One** | Scam vs. safe, for Indian SMS and chat (English, Hindi, Hinglish) | 42.2M | 1 × Mac mini M4 Pro, 18 h | **Released** | [🤗 Weights](https://huggingface.co/aviskaar-lab/scamlens-system-one-42m) · [code](scamlens/) |
 | **Aviskaar XXS to L** | Code generation, Kimi-K2.7-Code architecture at small scale | 0.3B to 6.4B | A laptop up to one rented GPU | In development | [code](pkg/llms_from_scratch/) · [spec](docs/aviskaar/KIMI-K2.7-MINI-SPEC.md) |
+| **Cyber model** | Fixing security vulnerabilities in C and C++ | LoRA fine-tune of Qwen4-35B-A3B | Not yet trained | In development | [PR #12](https://github.com/aviskaar/models/pull/12) |
 
 ## ScamLens System One
 
@@ -116,6 +122,13 @@ The point is a scale you can train from scratch on a single rented GPU or a 48GB
 Start with the [brochure](docs/aviskaar/AVISKAAR-MODELS-BROCHURE.md) for the rationale. Then:
 - the [architecture spec](docs/aviskaar/KIMI-K2.7-MINI-SPEC.md);
 - the [cost and hardware estimate](docs/aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md), including why 128K+ context needs an attention-kernel change first, not just a bigger GPU.
+
+## Cyber model
+
+We are working on a cyber model that patches real security vulnerabilities in C and C++ and runs locally.
+It is a LoRA fine-tune of Qwen4-35B-A3B, not a from-scratch model, and it is for defence: exploit generation
+is not a goal. We plan to evaluate it on AutoPatchBench and SEC-bench. There are no released weights or
+benchmark results yet. Follow the work in [PR #12](https://github.com/aviskaar/models/pull/12).
 
 ## Why small and from scratch
 
@@ -211,6 +224,7 @@ the project's run ledger.
 | Aviskaar presets XXS to L: architecture, training loop, tests | ✅ Built |
 | Aviskaar long-context (128K+) attention kernel | ⏳ Planned |
 | Aviskaar released checkpoints | ⏳ Planned |
+| Cyber model (vulnerability patching) | 🔄 In progress |
 
 ## Citation
 
