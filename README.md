@@ -10,7 +10,7 @@
 
 Each model here is pretrained from scratch on a single machine, measured honestly,
 and released with the code, the paper and the full compute ledger behind it.
-The one exception to from-scratch is the [cyber model](#cyber-model), which fine-tunes an open base model.
+The one exception to from-scratch is [Kavach](#kavach), our cyber model,, which fine-tunes an open base model.
 
 *Own the weights. Own the recipe.*
 
@@ -46,15 +46,15 @@ The one exception to from-scratch is the [cyber model](#cyber-model), which fine
 > pretrained from scratch in 18 hours on one Mac mini. [Weights](https://huggingface.co/aviskaar-lab/scamlens-system-one-42m) ·
 > [Code](scamlens/) · [Paper](scamlens/paper/)
 
-> **In progress: we are working on a cyber model** that fixes security vulnerabilities and runs locally.
-> [Details](#cyber-model)
+> **In progress: we are working on Kavach, a cyber model** that fixes security vulnerabilities in any codebase and runs locally.
+> [Details](#kavach)
 
 ## Contents
 
 [The models](#the-models) ·
 [ScamLens System One](#scamlens-system-one) ·
 [Aviskaar](#aviskaar) ·
-[Cyber model](#cyber-model) ·
+[Kavach](#kavach) ·
 [Why small and from scratch](#why-small-and-from-scratch) ·
 [Quick start](#quick-start) ·
 [Repository layout](#repository-layout) ·
@@ -71,7 +71,7 @@ The one exception to from-scratch is the [cyber model](#cyber-model), which fine
 |---|---|---|---|---|---|
 | **ScamLens System One** | Scam vs. safe, for Indian SMS and chat (English, Hindi, Hinglish) | 42.2M | 1 × Mac mini M4 Pro, 18 h | **Released** | [🤗 Weights](https://huggingface.co/aviskaar-lab/scamlens-system-one-42m) · [code](scamlens/) |
 | **Aviskaar XXS to L** | Code generation, Kimi-K2.7-Code architecture at small scale | 0.3B to 6.4B | A laptop up to one rented GPU | In development | [code](pkg/llms_from_scratch/) · [spec](docs/aviskaar/KIMI-K2.7-MINI-SPEC.md) |
-| **Cyber model** | Fixing security vulnerabilities in C and C++ | LoRA fine-tune of Qwen4-35B-A3B | Not yet trained | In development | [PR #12](https://github.com/aviskaar/models/pull/12) |
+| **Kavach** | Fixing security vulnerabilities in any codebase (C and C++ first) | LoRA fine-tune of Qwen4-35B-A3B | Not yet trained | In development | [code](cyber/) · [design](docs/superpowers/specs/2026-12-18-cyber-patch-model-design.md) |
 
 ## ScamLens System One
 
@@ -123,12 +123,14 @@ Start with the [brochure](docs/aviskaar/AVISKAAR-MODELS-BROCHURE.md) for the rat
 - the [architecture spec](docs/aviskaar/KIMI-K2.7-MINI-SPEC.md);
 - the [cost and hardware estimate](docs/aviskaar/KIMI-K2.7-MINI-COST-ESTIMATE.md), including why 128K+ context needs an attention-kernel change first, not just a bigger GPU.
 
-## Cyber model
+## Kavach
 
-We are working on a cyber model that patches real security vulnerabilities in C and C++ and runs locally.
+Kavach (कवच, "armour") is the cyber model we are working on. The goal is to patch real security
+vulnerabilities in any codebase, running locally. The first version starts with C and C++, evaluated on
+AutoPatchBench and SEC-bench; other languages come after.
+
 It is a LoRA fine-tune of Qwen4-35B-A3B, not a from-scratch model, and it is for defence: exploit generation
-is not a goal. We plan to evaluate it on AutoPatchBench and SEC-bench. There are no released weights or
-benchmark results yet. Follow the work in [PR #12](https://github.com/aviskaar/models/pull/12).
+is not a goal. There are no released weights or benchmark results yet. Follow the work in [`cyber/`](cyber/).
 
 ## Why small and from scratch
 
@@ -224,7 +226,8 @@ the project's run ledger.
 | Aviskaar presets XXS to L: architecture, training loop, tests | ✅ Built |
 | Aviskaar long-context (128K+) attention kernel | ⏳ Planned |
 | Aviskaar released checkpoints | ⏳ Planned |
-| Cyber model (vulnerability patching) | 🔄 In progress |
+| Kavach v1: vulnerability patching, C and C++ | 🔄 In progress |
+| Kavach beyond C and C++ | ⏳ Planned |
 
 ## Citation
 
